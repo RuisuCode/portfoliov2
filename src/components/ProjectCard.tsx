@@ -4,17 +4,18 @@ import { Circle } from "lucide-react";
 import { ProjectModal } from "./ProjectModal";
 import type { Project, ProjectStatus } from "../types/project";
 import { useModalStore } from "../store/useModalStore";
+import { useTranslation } from 'react-i18next'
 
 interface ProjectCardProps {
   project: Project;
   isActive?: boolean;
 }
 
-const statusLabels: Record<ProjectStatus, string> = {
-  in_development: "En Desarrollo",
-  finished: "Finalizado",
-  maintenance: "Mantenimiento",
-  planning: "Planificación",
+const statusLabelKeys: Record<ProjectStatus, string> = {
+  in_development: "enDesarrollo2",
+  finished: "finalizado",
+  maintenance: "mantenimiento",
+  planning: "enPlanificacion",
 };
 
 const statusColors: Record<ProjectStatus, string> = {
@@ -30,7 +31,11 @@ const statusColorsFill: Record<ProjectStatus, string> = {
   planning: "#8b5cf6",
 };
 
+export const FALLBACK_COVER_IMAGE =
+  "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?q=80&w=800&auto=format&fit=crop";
+
 export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isActive = false }) => {
+  const { t, i18n } = useTranslation()
   const { isModalOpen, setIsModalOpen } = useModalStore();
 
   return (
@@ -62,12 +67,12 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isActive = fa
       {/* Imagen de portada */}
       <div className="absolute inset-0">
         <img
-          src={project.cover_img}
+          src={project.cover_img ?? FALLBACK_COVER_IMAGE}
           alt={project.name}
           className="w-full h-full object-cover"
           onError={(e) => {
             const target = e.target as HTMLImageElement;
-            target.src = "https://images.unsplash.com/photo-1467232004584-a241de8bcf5d?q=80&w=800&auto=format&fit=crop";
+            target.src = FALLBACK_COVER_IMAGE;
           }}
         />
         {/* Overlay gradiente */}
@@ -87,15 +92,15 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isActive = fa
               <div className="flex items-center gap-3">
                 <span className={`w-2 h-2 rounded-full `}><Circle fill={statusColorsFill[project.status]}  size={8} color="none" /></span>
                 <span className={`text-xs font-medium text-${statusColors[project.status]}`}>
-                  {statusLabels[project.status]}
+                  {t(statusLabelKeys[project.status])}
                 </span>
                 <span className="text-[var(--text)]/50 text-xs">·</span>
                 <span className="text-[var(--text)]/60 text-xs">
-                  {project.launch_date ? new Date(project.launch_date).toLocaleDateString('es-ES', {
+                  {project.launch_date ? new Date(project.launch_date).toLocaleDateString(i18n.resolvedLanguage ?? i18n.language, {
                     year: 'numeric',
                     month: 'short',
                     day: 'numeric'
-                  }) : 'Fecha por definir'}
+                  }) : t('fechaPorDefinir', 'Fecha por definir')}
                 </span>
               </div>
             </div>
@@ -131,7 +136,7 @@ export const ProjectCard: React.FC<ProjectCardProps> = ({ project, isActive = fa
                 )}
               </div>
               <span className="text-[var(--text)]/70 text-sm">
-                Click para más detalles
+                {t('clickParaMasDetalles', 'Click para más detalles')}
               </span>
             </div>
           </div>

@@ -9,71 +9,48 @@ import {
 } from "lucide-react";
 import { Link } from "react-router";
 import { supabase } from "../../utils/supabase";
+import { useTranslation } from 'react-i18next'
+import type {
+  AdminProjectSummary,
+  AdminProjectSummaryRow,
+  CategoryType,
+  ProjectStatus,
+  Technology,
+  TechnologyLevel,
+} from "../types/project";
 
-const projectStatusLabels: Record<string, string> = {
-  in_development: "En desarrollo",
-  finished: "Finalizado",
-  maintenance: "Mantenimiento",
-  planning: "En planificación",
+const projectStatusLabelKeys: Record<ProjectStatus, string> = {
+  in_development: "enDesarrollo",
+  finished: "finalizado",
+  maintenance: "mantenimiento",
+  planning: "enPlanificacion",
 };
 
-const categoryLabels: Record<string, string> = {
-  cloud: "Cloud",
-  database: "Database",
-  frontend: "Frontend",
-  languages: "Languages",
-  frameworks: "Frameworks",
-  "devops/ci-cd": "DevOps / CI-CD",
+const categoryLabelKeys: Record<CategoryType, string> = {
+  cloud: "cloud",
+  database: "database",
+  frontend: "frontend",
+  languages: "languages",
+  frameworks: "frameworks",
+  stack: "businessSuites",
+  "devops/ci-cd": "devopsCicd",
 };
 
-const levelLabels: Record<string, string> = {
-  low: "Bajo",
-  mid: "Medio",
-  high: "Alto",
-  very_high: "Muy alto",
-};
-
-type ProjectStatus = "in_development" | "finished" | "maintenance" | "planning";
-
-type Project = {
-  id: number;
-  name: string;
-  status: ProjectStatus;
-  company_name: string | null;
-  launch_date: string | null;
-  priority_order: number | null;
-  firstTechnology: string | null;
-  firstTechnologyIcon: string | null;
-};
-
-type Technology = {
-  id: number;
-  name: string;
-  icon_url: string | null;
-  level: string | null;
-  category: string | null;
-  experience_start_date?: string;
+const levelLabelKeys: Record<TechnologyLevel, string> = {
+  low: "bajo",
+  mid: "medio",
+  high: "alto",
+  very_high: "muyAlto",
 };
 
 const PROJECTS_QUERY_KEY = ["admin", "home", "projects"] as const;
 const TECHNOLOGIES_QUERY_KEY = ["admin", "home", "technologies"] as const;
 
-type ProjectWithTech = {
-  id: number;
-  name: string;
-  status: ProjectStatus;
-  company_name: string | null;
-  launch_date: string | null;
-  priority_order: number | null;
-  project_technologies?: Array<{
-    technologies?: { name?: string; icon_url?: string };
-  }>;
-};
-
-async function fetchAdminProjects(): Promise<Project[]> {
+async function fetchAdminProjects(): Promise<AdminProjectSummary[]> {
   const { data, error } = await supabase
     .from("projects")
     .select(
+      // i18next-instrument-ignore-next-line
       `id, name, company_name, status, launch_date, priority_order,
       project_technologies(technology_id, technologies(name, icon_url))`,
     )
@@ -84,25 +61,32 @@ async function fetchAdminProjects(): Promise<Project[]> {
     throw new Error(error.message);
   }
 
-  const projects = (data ?? []) as ProjectWithTech[];
+  const projects = (data ?? []) as AdminProjectSummaryRow[];
 
-  return projects.map((project) => ({
-    id: project.id,
-    name: project.name,
-    status: project.status,
-    company_name: project.company_name,
-    launch_date: project.launch_date,
-    priority_order: project.priority_order,
-    firstTechnology:
-      project.project_technologies?.[0]?.technologies?.name ?? null,
-    firstTechnologyIcon:
-      project.project_technologies?.[0]?.technologies?.icon_url ?? null,
-  }));
+  return projects.map((project) => {
+    const technologyRelation =
+      project.project_technologies?.[0]?.technologies;
+    const firstTechnology = Array.isArray(technologyRelation)
+      ? technologyRelation[0]
+      : technologyRelation;
+
+    return {
+      id: project.id,
+      name: project.name,
+      status: project.status,
+      company_name: project.company_name,
+      launch_date: project.launch_date,
+      priority_order: project.priority_order,
+      firstTechnology: firstTechnology?.name ?? null,
+      firstTechnologyIcon: firstTechnology?.icon_url ?? null,
+    };
+  });
 }
 
-async function fetchAdminTechnologies() {
+async function fetchAdminTechnologies(): Promise<Technology[]> {
   const { data, error } = await supabase
     .from("technologies")
+    // i18next-instrument-ignore-next-line
     .select("id, name, icon_url, level, category, experience_start_date")
     .order("id", { ascending: false })
     .limit(10);
@@ -115,6 +99,7 @@ async function fetchAdminTechnologies() {
 }
 
 export default function AdminHome() {
+  const { t } = useTranslation()
   const {
     data: projects = [],
     isLoading: projectsLoading,
@@ -148,33 +133,33 @@ export default function AdminHome() {
 
     return [
       {
-        label: "Proyectos registrados",
+        label: t('proyectosRegistrados', 'Proyectos registrados'),
         value: projects.length.toString(),
         icon: FolderKanban,
-        badge: `${finishedCount} finalizados`,
+        badge: t('finishedCountFinalizados', '{{finishedCount}} finalizados', { finishedCount }),
       },
       {
-        label: "Proyectos activos",
+        label: t('proyectosActivos', 'Proyectos activos'),
         value: activeCount.toString(),
         icon: Rocket,
-        badge: "En progreso",
+        badge: t('enCurso', 'En curso'),
       },
       {
-        label: "Tecnologías",
+        label: t('tecnologias', 'Tecnologías'),
         value: technologies.length.toString(),
         icon: Star,
-        badge: "Recientes",
+        badge: t('recientes', 'Recientes'),
       },
       {
-        label: "Proyectos con prioridad",
+        label: t('proyectosConPrioridad', 'Proyectos con prioridad'),
         value: projects
           .filter((project) => project.priority_order !== null)
           .length.toString(),
         icon: BarChart3,
-        badge: "Ordenados",
+        badge: t('ordenados', 'Ordenados'),
       },
     ];
-  }, [projects, technologies.length]);
+  }, [projects, technologies.length, t]);
 
   const recentProjects = useMemo(
     () =>
@@ -197,10 +182,10 @@ export default function AdminHome() {
       <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
         <div>
           <h1 className="text-2xl md:text-3xl font-semibold tracking-tight text-white">
-            Resumen del Portfolio
+            {t('resumenDelPortfolio', 'Resumen del Portfolio')}
           </h1>
           <p className="mt-1 text-xs font-medium uppercase tracking-[0.2em] text-[#6f2dbd]/90">
-            Visión general de proyectos y tecnología cargados en Supabase
+            {t('visionGeneralDeProyectosYTecnologia', 'Visión general de proyectos y tecnología cargados en Supabase')}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -209,7 +194,7 @@ export default function AdminHome() {
             to="/admin/projects"
             className="rounded-lg bg-[#c4b5fd] px-4 py-2 text-xs font-semibold uppercase tracking-wide text-[#111111] hover:bg-[#ddd6fe] transition-colors"
           >
-            + Nuevo proyecto
+            {t('nuevoProyecto2', '+ Nuevo proyecto')}
           </Link>
         </div>
       </div>
@@ -240,17 +225,17 @@ export default function AdminHome() {
         <div className="flex flex-col gap-4 px-5 py-4 border-b border-white/6 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Proyectos recientes
+              {t('proyectosRecientes', 'Proyectos recientes')}
             </h2>
             <p className="text-xs text-white/50">
-              Los proyectos más relevantes y con mayor prioridad.
+              {t('losProyectosMasRelevantesYConMayor', 'Los proyectos más relevantes y con mayor prioridad.')}
             </p>
           </div>
           <Link
             to="/admin/projects"
             className="text-xs font-medium text-[#c4b5fd] hover:text-[#ddd6fe]"
           >
-            Ver todos
+            {t('verTodos', 'Ver todos')}
           </Link>
         </div>
 
@@ -258,13 +243,13 @@ export default function AdminHome() {
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b border-white/6 text-[11px] uppercase tracking-wider text-white/40">
-                <th className="px-5 py-3 font-medium">Proyecto</th>
+                <th className="px-5 py-3 font-medium">{t('proyecto', 'Proyecto')}</th>
                 <th className="px-5 py-3 font-medium hidden md:table-cell">
-                  Empresa
+                  {t('empresa', 'Empresa')}
                 </th>
-                <th className="px-5 py-3 font-medium">Estado</th>
+                <th className="px-5 py-3 font-medium">{t('estado', 'Estado')}</th>
                 <th className="px-5 py-3 font-medium hidden md:table-cell">
-                  Lanzamiento
+                  {t('lanzamiento', 'Lanzamiento')}
                 </th>
                 <th className="px-5 py-3 font-medium w-10" />
               </tr>
@@ -276,7 +261,7 @@ export default function AdminHome() {
                     colSpan={5}
                     className="px-5 py-8 text-center text-white/50"
                   >
-                    Cargando proyectos...
+                    {t('cargandoProyectos', 'Cargando proyectos...')}
                   </td>
                 </tr>
               ) : projectsError ? (
@@ -285,7 +270,7 @@ export default function AdminHome() {
                     colSpan={5}
                     className="px-5 py-8 text-center text-red-300"
                   >
-                    Error cargando proyectos:{" "}
+                    {t('errorCargandoProyectos', 'Error cargando proyectos:')}{" "}
                     {(projectsErrorObject as Error)?.message}
                   </td>
                 </tr>
@@ -295,7 +280,7 @@ export default function AdminHome() {
                     colSpan={5}
                     className="px-5 py-8 text-center text-white/50"
                   >
-                    No hay proyectos registrados aún.
+                    {t('noHayProyectosRegistradosAun', 'No hay proyectos registrados aún.')}
                   </td>
                 </tr>
               ) : (
@@ -310,7 +295,7 @@ export default function AdminHome() {
                           {project.firstTechnologyIcon ? (
                             <img
                               src={project.firstTechnologyIcon}
-                              alt={project.firstTechnology ?? "Tecnología"}
+                              alt={project.firstTechnology ?? t('tecnologia', 'Tecnología')}
                               className="h-full w-full object-contain"
                             />
                           ) : (
@@ -323,10 +308,10 @@ export default function AdminHome() {
                           </p>
                           <p className="text-xs text-white/40 truncate">
                             {project.firstTechnology
-                              ? `Tecnología: ${project.firstTechnology}`
+                              ? t('tecnologiaFirstTechnology', 'Tecnología: {{firstTechnology}}', { firstTechnology: project.firstTechnology })
                               : project.priority_order
-                                ? `Prioridad ${project.priority_order}`
-                                : "Sin tecnología"}
+                                ? t('prioridadPriorityOrder', 'Prioridad {{priority_order}}', { priority_order: project.priority_order })
+                                : t('sinTecnologia', 'Sin tecnología')}
                           </p>
                         </div>
                       </div>
@@ -347,17 +332,19 @@ export default function AdminHome() {
                                 : "bg-white/10 text-white/60",
                         ].join(" ")}
                       >
-                        {projectStatusLabels[project.status] ?? project.status}
+                        {projectStatusLabelKeys[project.status]
+                          ? t(projectStatusLabelKeys[project.status])
+                          : project.status}
                       </span>
                     </td>
                     <td className="px-5 py-3 text-white/55 hidden md:table-cell">
-                      {project.launch_date || "No definida"}
+                      {project.launch_date || t('noDefinida', 'No definida')}
                     </td>
                     <td className="px-5 py-3">
                       <button
                         type="button"
                         className="p-1.5 rounded-md text-white/40 hover:bg-white/8 hover:text-white/70"
-                        aria-label="Más acciones"
+                        aria-label={t('masAcciones', 'Más acciones')}
                       >
                         <MoreVertical className="h-4 w-4" />
                       </button>
@@ -374,32 +361,32 @@ export default function AdminHome() {
         <div className="flex flex-col gap-4 px-5 py-4 border-b border-white/6 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-sm font-semibold text-white">
-              Tecnologías recientes
+              {t('tecnologiasRecientes', 'Tecnologías recientes')}
             </h2>
             <p className="text-xs text-white/50">
-              Últimas tecnologías agregadas a la base de datos.
+              {t('ultimasTecnologiasAgregadasALaBaseDe', 'Últimas tecnologías agregadas a la base de datos.')}
             </p>
           </div>
           <Link
             to="/admin/habilities"
             className="text-xs font-medium text-[#c4b5fd] hover:text-[#ddd6fe]"
           >
-            Ver todo
+            {t('verTodo', 'Ver todo')}
           </Link>
         </div>
 
         <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-3">
           {techLoading ? (
             <div className="col-span-full rounded-2xl border border-white/8 bg-[#111111]/60 p-8 text-center text-white/50">
-              Cargando tecnologías...
+              {t('cargandoTecnologias', 'Cargando tecnologías...')}
             </div>
           ) : techError ? (
             <div className="col-span-full rounded-2xl border border-red-500/30 bg-red-500/10 p-8 text-center text-red-200">
-              Error cargando tecnologías: {(techErrorObject as Error)?.message}
+              {t('errorCargandoTecnologias', 'Error cargando tecnologías:')} {(techErrorObject as Error)?.message}
             </div>
           ) : recentTechnologies.length === 0 ? (
             <div className="col-span-full rounded-2xl border border-white/8 bg-[#111111]/60 p-8 text-center text-white/50">
-              No hay tecnologías registradas aún.
+              {t('noHayTecnologiasRegistradasAun', 'No hay tecnologías registradas aún.')}
             </div>
           ) : (
             recentTechnologies.map((technology) => (
@@ -410,21 +397,23 @@ export default function AdminHome() {
                 <div className="flex items-center justify-between gap-3">
                   <div>
                     <p className="text-xs uppercase tracking-[0.25em] text-white/40">
-                      Tecnología
+                      {t('tecnologia', 'Tecnología')}
                     </p>
                     <h3 className="mt-2 text-lg font-semibold text-white">
                       {technology.name}
                     </h3>
                   </div>
                   <div className="rounded-2xl bg-[#5a189a]/10 px-3 py-1 text-[11px] font-semibold uppercase text-[#c4b5fd]">
-                    {technology.level ? levelLabels[technology.level] : "—"}
+                    {technology.level
+                      ? t(levelLabelKeys[technology.level] ?? technology.level)
+                      : "—"}
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2 text-xs text-white/50">
                   <span className="rounded-full border border-white/10 px-2 py-1">
                     {technology.category
-                      ? categoryLabels[technology.category]
-                      : "Sin categoría"}
+                      ? t(categoryLabelKeys[technology.category] ?? technology.category)
+                      : t('sinCategoria', 'Sin categoría')}
                   </span>
                   {technology.icon_url ? (
                     <a
@@ -433,7 +422,7 @@ export default function AdminHome() {
                       rel="noreferrer"
                       className="rounded-full bg-white/5 px-2 py-1 text-white/70 hover:bg-white/10"
                     >
-                      Icono
+                      {t('icono', 'Icono')}
                     </a>
                   ) : null}
                 </div>

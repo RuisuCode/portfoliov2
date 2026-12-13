@@ -7,6 +7,7 @@ import Lightbox from "yet-another-react-lightbox";
 import Zoom from "yet-another-react-lightbox/plugins/zoom";
 import Fullscreen from "yet-another-react-lightbox/plugins/fullscreen";
 import "yet-another-react-lightbox/styles.css";
+import { useTranslation } from 'react-i18next'
 
 interface ProjectModalProps {
   project: Project;
@@ -19,25 +20,28 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   isOpen,
   onClose,
 }) => {
+  const { t, i18n } = useTranslation()
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
   const [direction, setDirection] = useState(0);
   const [isLightboxOpen, setIsLightboxOpen] = useState(false);
   const [projectImages, setProjectImages] = useState<string[]>([]);
   const projectLinkDeploy =
     project.links?.find((link) => link.label === "deploy")?.url ?? null;
+  const currentImage = projectImages[currentImageIndex] ?? project.cover_img;
 
   // Cargar imágenes del bucket de Supabase
   useEffect(() => {
     const loadProjectImages = async () => {
       try {
-        if (project.bucket_folder) {
+        const bucketFolder = project.bucket_folder;
+        if (bucketFolder) {
           const { data, error } = await supabase.storage
-            .from(project.bucket_folder)
+            .from(bucketFolder)
             .list();
 
           if (error) {
             console.error("Error loading project images:", error);
-            setProjectImages([project.cover_img]);
+            setProjectImages(project.cover_img ? [project.cover_img] : []);
             return;
           }
 
@@ -51,7 +55,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               )
               .map((file) => {
                 const { data } = supabase.storage
-                  .from(project.bucket_folder)
+                  .from(bucketFolder)
                   .getPublicUrl(file.name);
                 return data.publicUrl;
               });
@@ -59,7 +63,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
             // Asegurar que las imágenes sean únicas y filtrar valores vacíos
             const allImages = Array.from(
               new Set([project.cover_img, ...imageUrls]),
-            ).filter((img) => img && img.trim() !== "");
+            ).filter((img): img is string => Boolean(img?.trim()));
             setProjectImages(allImages);
           }
         } else {
@@ -142,12 +146,12 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   <p className="text-[#e0c4ff] text-md tracking-widest font-semibold ">
                     {project.launch_date
                       ? new Date(project.launch_date).toLocaleDateString(
-                          "es-ES",
+                          i18n.resolvedLanguage ?? i18n.language,
                           {
                             year: "numeric",
                           },
                         )
-                      : "Fecha por definir"}
+                      : t('fechaPorDefinir', 'Fecha por definir')}
                   </p>
                   <h1 className="text-4xl md:text-7xl font-bold text-[var(--text)] mb-4">
                     {project.name}
@@ -156,7 +160,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   {/* Nombre de la empresa */}
                   {project.company_name && (
                     <p className="text-[var(--text)]/60 text-lg mb-8">
-                      Desarrollado para{" "}
+                      {t('desarrolladoPara', 'Desarrollado para')}{" "}
                       <span className="text-[var(--primary)]">
                         {project.company_name}
                       </span>
@@ -165,33 +169,38 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 </div>
 
                 {/* Carrusel de imágenes */}
-                <div className="relative mb-12 w-full md:max-w-2/5 z-0 mx-auto">
-                  <div className="relative h-64 md:h-80 rounded-2xl bg-[#111111]/50">
+                <div className="relative z-0 mx-auto mb-12 w-full max-w-6xl">
+                  <div className="relative h-64 rounded-2xl bg-[#111111]/30 md:h-80">
                     {/* Vista previa de imagen anterior */}
                     {projectImages.length > 1 && (
-                      <motion.div
+                      <motion.button
+                        type="button"
+                        aria-label={t('imagenAnterior', 'Imagen anterior')}
                         onClick={previousImage}
-                        className="hidden md:block absolute cursor-pointer -left-40 top-0 w-1/3 h-full z-1 overflow-hidden rounded-l-2xl group/prev"
-                        whileHover={{ x: 10, scale: 1.02 }}
+                        className="group absolute left-0 top-1/2 z-10 hidden aspect-video w-[22%] -translate-y-1/2 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#111111]/70 shadow-xl transition-colors hover:border-white/25 md:flex"
+                        whileHover={{ x: 4, scale: 1.03 }}
                         transition={{
                           type: "spring",
                           stiffness: 400,
                           damping: 30,
                         }}
                       >
-                        <motion.img
+                        <img
                           src={
                             projectImages[
                               (currentImageIndex - 1 + projectImages.length) %
                                 projectImages.length
-                            ] || project.cover_img
+                            ] ?? project.cover_img ?? ""
                           }
-                          alt="Imagen anterior"
-                          className="w-full h-full object-cover scale-110 opacity-30 group-hover/prev:opacity-60 transition-opacity"
-                          style={{ objectPosition: "left center" }}
+                          alt=""
+                          className="h-full w-full object-contain p-2 opacity-70 transition-opacity group-hover:opacity-100"
                         />
-                        <div className="absolute inset-0 bg-gradient-to-r from-[#111111] to-transparent" />
-                      </motion.div>
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/15 text-white/80 transition-colors group-hover:bg-black/5">
+                          <span className="rounded-full bg-black/60 p-2">
+                            <ChevronLeft size={20} />
+                          </span>
+                        </span>
+                      </motion.button>
                     )}
 
                     {/* Imagen actual */}
@@ -225,37 +234,38 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           x: { type: "spring", stiffness: 300, damping: 30 },
                           opacity: { duration: 0.2 },
                         }}
-                        className="absolute inset-0 flex items-center justify-center rounded-2xl overflow-hidden"
+                        className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-2xl md:left-[23%] md:right-[23%] md:z-10"
                       >
-                        {/* Fondo difuminado */}
-                        <img
-                          src={
-                            projectImages[currentImageIndex] ||
-                            project.cover_img
-                          }
-                          alt=""
-                          className="absolute inset-0 w-full h-full object-cover blur-3xl opacity-40 scale-110"
-                        />
-
-                        {/* Imagen principal */}
-                        <img
-                          src={
-                            projectImages[currentImageIndex] ||
-                            project.cover_img
-                          }
-                          alt={`${project.name} - Imagen ${currentImageIndex + 1}`}
-                          className="relative z-10 w-full h-full object-contain cursor-zoom-in drop-shadow-[0_20px_50px_rgba(0,0,0,0.5)] active:scale-95 transition-transform"
-                          onClick={() => setIsLightboxOpen(true)}
-                        />
+                        {currentImage ? (
+                          <>
+                            <img
+                              src={currentImage}
+                              alt=""
+                              className="absolute inset-0 w-full h-full object-cover blur-3xl opacity-40 scale-110"
+                            />
+                            <img
+                              src={currentImage}
+                              alt={t('nameImagenCurrentImageIndex', '{{name}} - Imagen {{currentImageIndex}}', { name: project.name, currentImageIndex: currentImageIndex + 1 })}
+                              className="relative z-10 w-full h-full object-contain cursor-zoom-in drop-shadow-[0_20px_50px_rgba(0,0,0,0.5)] active:scale-95 transition-transform"
+                              onClick={() => setIsLightboxOpen(true)}
+                            />
+                          </>
+                        ) : (
+                          <span className="relative z-10 text-sm text-white/45">
+                            {t('sinCover', 'Sin cover')}
+                          </span>
+                        )}
                       </motion.div>
                     </AnimatePresence>
 
                     {/* Vista previa de imagen siguiente */}
                     {projectImages.length > 1 && (
-                      <motion.div
+                      <motion.button
+                        type="button"
+                        aria-label={t('imagenSiguiente', 'Imagen siguiente')}
                         onClick={nextImage}
-                        className="hidden md:block absolute cursor-pointer z-1 -right-60 top-0 w-2/5 h-full overflow-hidden rounded-r-2xl group/next"
-                        whileHover={{ x: -10, scale: 1.02 }}
+                        className="group absolute right-0 top-1/2 z-10 hidden aspect-video w-[22%] -translate-y-1/2 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#111111]/70 shadow-xl transition-colors hover:border-white/25 md:flex"
+                        whileHover={{ x: -4, scale: 1.03 }}
                         transition={{
                           type: "spring",
                           stiffness: 400,
@@ -266,41 +276,63 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           src={
                             projectImages[
                               (currentImageIndex + 1) % projectImages.length
-                            ] || project.cover_img
+                            ] ?? project.cover_img ?? ""
                           }
-                          alt="Imagen siguiente"
-                          className="w-full h-full object-cover scale-110 opacity-30 group-hover/next:opacity-60 transition-opacity"
-                          style={{ objectPosition: "right center" }}
+                          alt=""
+                          className="h-full w-full object-contain p-2 opacity-70 transition-opacity group-hover:opacity-100"
                         />
-                        <div className="absolute inset-0 bg-linear-to-l from-[#111111] to-transparent" />
-                      </motion.div>
+                        <span className="absolute inset-0 flex items-center justify-center bg-black/15 text-white/80 transition-colors group-hover:bg-black/5">
+                          <span className="rounded-full bg-black/60 p-2">
+                            <ChevronRight size={20} />
+                          </span>
+                        </span>
+                      </motion.button>
                     )}
 
                     {/* Controles del carrusel de imágenes */}
                     {projectImages.length > 1 && (
-                      <>
-                        <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 flex items-center gap-1 z-20">
-                          {projectImages.map((_, index) => (
-                            <motion.button
-                              key={index}
-                              onClick={() => {
-                                setCurrentImageIndex(index);
-                                // handleUserInteraction();
-                              }}
-                              className={`w-1.5 h-1.5 rounded-full transition-all duration-300 ${
-                                index === currentImageIndex
-                                  ? "bg-[var(--primary)] w-6"
-                                  : "bg-[var(--text)]/30 hover:bg-[var(--text)]/50"
-                              }`}
-                              whileHover={{ scale: 1.2 }}
-                              whileTap={{ scale: 0.8 }}
-                              aria-label={`Ir al proyecto ${index + 1}`}
-                            />
-                          ))}
-                        </div>
-                      </>
+                      <div className="absolute -bottom-4 left-1/2 z-20 hidden -translate-x-1/2 items-center gap-1 md:flex">
+                        {projectImages.map((_, index) => (
+                          <motion.button
+                            key={index}
+                            onClick={() => setCurrentImageIndex(index)}
+                            className={`h-1.5 w-1.5 rounded-full transition-all duration-300 ${
+                              index === currentImageIndex
+                                ? "w-6 bg-[var(--primary)]"
+                                : "bg-[var(--text)]/30 hover:bg-[var(--text)]/50"
+                            }`}
+                            whileHover={{ scale: 1.2 }}
+                            whileTap={{ scale: 0.8 }}
+                            aria-label={t('irAImagenIndex', 'Ir a la imagen {{index}}', { index: index + 1 })}
+                          />
+                        ))}
+                      </div>
                     )}
                   </div>
+                  {projectImages.length > 1 && (
+                    <div className="mt-4 flex gap-2 overflow-x-auto pb-2 md:hidden">
+                      {projectImages.map((src, index) => (
+                        <button
+                          key={`${src}-${index}`}
+                          type="button"
+                          aria-label={t('irAImagenIndex', 'Ir a la imagen {{index}}', { index: index + 1 })}
+                          aria-current={index === currentImageIndex}
+                          onClick={() => setCurrentImageIndex(index)}
+                          className={`h-14 w-20 shrink-0 overflow-hidden rounded-lg border bg-[#111111]/70 transition-colors ${
+                            index === currentImageIndex
+                              ? "border-[var(--primary)]"
+                              : "border-white/10"
+                          }`}
+                        >
+                          <img
+                            src={src}
+                            alt=""
+                            className="h-full w-full object-contain p-1"
+                          />
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Tres columnas principales */}
@@ -309,7 +341,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   <div className="w-full md:w-1/4">
                     <div className="border-l-3    border-[#e0c4ff] ">
                       <h3 className="text-md uppercase px-5 tracking-widest font-semibold text-[var(--text)]/70 mb-4">
-                        Tecnologías
+                        {t('tecnologias', 'Tecnologías')}
                       </h3>
                     </div>
                     <div className="space-y-3">
@@ -348,7 +380,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   <div className="w-full md:w-1/2">
                     <div className="border-l-3   border-[#e0c4ff] ">
                       <h3 className="text-md uppercase px-5 tracking-widest font-semibold text-white/70 mb-4">
-                        Descripción
+                        {t('descripcion2', 'Descripción')}
                       </h3>
                     </div>
                     <div className="p-4 rounded-xl">
@@ -373,7 +405,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   <div className="w-full md:w-1/4 md:px-8">
                     <div className="border-l-3   border-[#e0c4ff] ">
                       <h3 className="text-md uppercase px-5 tracking-widest font-semibold text-[var(--text)]/70 mb-4">
-                        Enlaces y Redes
+                        {t('enlacesYRedes', 'Enlaces y Redes')}
                       </h3>
                     </div>
                     <div className="flex flex-col gap-5">
@@ -387,7 +419,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                           whileTap={{ scale: 0.98 }}
                         >
                           <span className="text-white font-bold text-md tracking-wider group-hover:text-[#e0c4ff] transition-colors duration-300">
-                            Ver Web Desplegada
+                            {t('verWebDesplegada', 'Ver Web Desplegada')}
                           </span>
                           <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-white/5 group-hover:bg-[#e0c4ff]/20 transition-all duration-300 overflow-hidden">
                             <ArrowUpRight
@@ -444,29 +476,29 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                         <div className="absolute inset-0 bg-linear-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
 
                         <p className="text-[10px] uppercase tracking-[0.2em] font-bold text-[var(--text)]/30 mb-4">
-                          Project Status
+                          {t('projectStatus', 'Project Status')}
                         </p>
 
                         <div className="flex items-center gap-3">
                           {(() => {
                             const statusConfig = {
                               finished: {
-                                label: "Finalizado",
+                                label: t('finalizado', 'Finalizado'),
                                 color: "bg-[#10b981]",
                                 glow: "shadow-[0_0_20px_rgba(16,185,129,0.4)]",
                               },
                               in_development: {
-                                label: "En Desarrollo",
+                                label: t('enDesarrollo2', 'En Desarrollo'),
                                 color: "bg-[#3b82f6]",
                                 glow: "shadow-[0_0_20px_rgba(59,130,246,0.4)]",
                               },
                               maintenance: {
-                                label: "Mantenimiento",
+                                label: t('mantenimiento', 'Mantenimiento'),
                                 color: "bg-[#f59e0b]",
                                 glow: "shadow-[0_0_20px_rgba(245,158,11,0.4)]",
                               },
                               planning: {
-                                label: "Planificación",
+                                label: t('planificacion', 'Planificación'),
                                 color: "bg-[#a855f7]",
                                 glow: "shadow-[0_0_20px_rgba(168,85,247,0.4)]",
                               },

@@ -1,5 +1,5 @@
 import { supabase } from "../../utils/supabase";
-import type { Link, Project, Technology } from "../types/project";
+import type { Project, ProjectWithRelations } from "../types/project";
 
 export async function fetchProjects(): Promise<Project[]> {
   try {
@@ -7,6 +7,7 @@ export async function fetchProjects(): Promise<Project[]> {
     const { data: projects, error: projectsError } = await supabase
       .from("projects")
       .select(
+        // i18next-instrument-ignore-next-line
         `
         *,
         technologies:project_technologies(
@@ -22,6 +23,7 @@ export async function fetchProjects(): Promise<Project[]> {
         ),
         links(
           id,
+          project_id,
           label,
           url
         )
@@ -32,11 +34,6 @@ export async function fetchProjects(): Promise<Project[]> {
     if (projectsError) {
       throw new Error(projectsError.message);
     }
-
-    type ProjectWithRelations = Omit<Project, "technologies" | "links"> & {
-      technologies?: Array<{ technologies: Technology | null }>;
-      links?: Link[];
-    };
 
     // Transformar los datos para que coincidan con las interfaces
     const transformedProjects: Project[] = (projects || []).map(
@@ -51,9 +48,13 @@ export async function fetchProjects(): Promise<Project[]> {
         priority_order: project.priority_order,
         launch_date: project.launch_date,
         technologies:
-          project.technologies
-            ?.map((pt) => pt.technologies)
-            .filter((tech): tech is Technology => Boolean(tech)) || [],
+          project.technologies?.flatMap(({ technologies }) =>
+            Array.isArray(technologies)
+              ? technologies
+              : technologies
+                ? [technologies]
+                : [],
+          ) || [],
         links: project.links || [],
       }),
     );

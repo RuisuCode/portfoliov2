@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "motion/react";
+import {
+  motion,
+  AnimatePresence,
+  useReducedMotion,
+  useScroll,
+} from "motion/react";
 import { list_table_content } from "./shared/constants/content_table_list";
 import { supabase } from "../utils/supabase";
 import { ArrowUpRight, BookOpenText, BookText, Moon, Sun } from "lucide-react";
@@ -8,66 +13,49 @@ import { ProjectCarousel } from "./components/ProjectCarousel";
 import { ProjectCarouselMobile } from "./components/ProjectCarouselMobile";
 import ContactForm from "./components/ContactForm";
 import profile from "../public/assets/foto_perfil_2.jpg";
+import type { CategoryType, Technology, TechnologyLevel } from "./types/project";
 
 import { useModalStore } from "./store/useModalStore";
+import { useTranslation, Trans } from 'react-i18next'
+import i18next from 'i18next'
 
-type TechnologyLevel = "low" | "mid" | "high" | "very_high";
-type CategoryType =
-  | "cloud"
-  | "database"
-  | "frontend"
-  | "languages"
-  | "frameworks"
-  | "devops/ci-cd";
+const contactEmail = "theboss7lol@gmail.com";
 
-type Technology = {
-  id: number;
-  name: string;
-  icon_url: string | null;
-  level: TechnologyLevel;
-  experience_start_date: string;
-  category: CategoryType;
+const categoryLabelKeys: Record<CategoryType, string> = {
+  cloud: "cloud",
+  database: "database",
+  frontend: "frontend",
+  languages: "languages",
+  frameworks: "frameworks",
+  stack: "businessSuites",
+  "devops/ci-cd": "devopsCicd",
 };
 
-const categoryLabels: Record<CategoryType, string> = {
-  cloud: "Cloud Computing",
-  database: "Database",
-  frontend: "Frontend",
-  languages: "Lenguajes",
-  frameworks: "Frameworks",
-  "devops/ci-cd": "DevOps / CI-CD",
+const categoryDescriptionKeys: Record<CategoryType, string> = {
+  languages: "baseDeTodoStackLenguajesClarosY",
+  frameworks: "marcosYLibreriasQueAceleranLa",
+  cloud: "serviciosEnLaNubeDisenadosParaDesplegar",
+  "devops/ci-cd": "pipelinesAutomatizacionYDespliegue",
+  database: "modeladoYAlmacenamientoDeDatosOrganizado",
+  frontend: "experienciaDeUsuarioRefinadaCon",
+  stack: "suiteEmpresarialDescripcion",
 };
 
-const categoryDescriptions: Record<CategoryType, string> = {
-  languages:
-    "Base de todo stack: lenguajes claros y mantenibles que impulsan tanto la capa de cliente como la lógica de servidor.",
-  frameworks:
-    "Marcos y librerías que aceleran la construcción de interfaces y APIs, respaldando aplicaciones modernas y reactivas.",
-  cloud:
-    "Servicios en la nube diseñados para desplegar, escalar y asegurar aplicaciones en producción a nivel global.",
-  "devops/ci-cd":
-    "Pipelines, automatización y despliegue continuo para garantizar entregas rápidas y confiables en cada ciclo.",
-  database:
-    "Modelado y almacenamiento de datos organizado, optimizado para consultas, consistencia y rendimiento del backend.",
-  frontend:
-    "Experiencia de usuario refinada con interfaces accesibles, fluidas y alineadas con el estilo visual del producto.",
-};
-
-const levelLabels: Record<TechnologyLevel, string> = {
-  low: "Bajo",
-  mid: "Intermedio",
-  high: "Avanzado",
-  very_high: "Experto",
+const levelLabelKeys: Record<TechnologyLevel, string> = {
+  low: "bajo",
+  mid: "medio",
+  high: "avanzado",
+  very_high: "experto",
 };
 
 const levelBarStyles: Record<
   TechnologyLevel,
-  { width: string; color: string }
+  { scale: number; color: string }
 > = {
-  low: { width: "28%", color: "bg-[#8b5cf6]" },
-  mid: { width: "55%", color: "bg-[#c084fc]" },
-  high: { width: "78%", color: "bg-[#d8b4fe]" },
-  very_high: { width: "100%", color: "bg-[#e9d5ff]" },
+  low: { scale: 0.28, color: "bg-[#8b5cf6]" },
+  mid: { scale: 0.55, color: "bg-[#c084fc]" },
+  high: { scale: 0.78, color: "bg-[#d8b4fe]" },
+  very_high: { scale: 1, color: "bg-[#e9d5ff]" },
 };
 
 const categoryOrder: CategoryType[] = [
@@ -77,6 +65,7 @@ const categoryOrder: CategoryType[] = [
   "devops/ci-cd",
   "database",
   "frontend",
+  "stack",
 ];
 
 const formatExperience = (startDate: string) => {
@@ -85,19 +74,20 @@ const formatExperience = (startDate: string) => {
   const months = Math.max(0, Math.floor(diff / (1000 * 60 * 60 * 24 * 30)));
 
   if (months < 12) {
-    return `${months} mes${months === 1 ? "" : "es"}`;
+    return i18next.t('countMeses', { defaultValue_one: '{{count}} mes', defaultValue_other: '{{count}} meses', count: months });
   }
 
   const years = Math.floor(months / 12);
   const remainder = months % 12;
   return remainder === 0
-    ? `${years} año${years === 1 ? "" : "s"}`
-    : `${years} año${years === 1 ? "" : "s"} ${remainder} mes${remainder === 1 ? "" : "es"}`;
+    ? i18next.t('countAnos', { defaultValue_one: '{{count}} año', defaultValue_other: '{{count}} años', count: years })
+    : i18next.t('countAnosRemainderMesVal', { defaultValue_one: '{{count}} año {{remainder}} mes{{val}}', defaultValue_other: '{{count}} años {{remainder}} mes{{val}}', count: years, remainder, val: remainder === 1 ? "" : i18next.t('es', 'es') });
 };
 
 async function fetchTechnologies() {
   const { data, error } = await supabase
     .from("technologies")
+    // i18next-instrument-ignore-next-line
     .select("id, name, icon_url, level, experience_start_date, category")
     .order("experience_start_date", { ascending: false });
 
@@ -191,13 +181,57 @@ const useActiveSection = (sectionIds: string[]) => {
   return activeId;
 };
 
+function MobileScrollProgress() {
+  const { scrollYProgress } = useScroll();
+
+  return (
+    <div className="relative h-[2px] bg-white/10">
+      <motion.div
+        className="absolute left-0 top-0 h-full w-full origin-left bg-[#e0c4ff]"
+        style={{ scaleX: scrollYProgress }}
+      />
+    </div>
+  );
+}
+
 export default function Portfolio() {
+  const { t } = useTranslation()
   const activeSection = useActiveSection(list_table_content);
-  const [scrollProgress, setScrollProgress] = useState(0);
+  const [isMobile, setIsMobile] = useState(() =>
+    window.matchMedia("(max-width: 767px)").matches,
+  );
   const [showActiveToast, setShowActiveToast] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [isBioExpanded, setIsBioExpanded] = useState(false);
   const [isEyeCareMode, setIsEyeCareMode] = useState(false);
+  const prefersReducedMotion = useReducedMotion();
+  const backgroundAnimation = useMemo(() => {
+    if (prefersReducedMotion) {
+      return { x: "-50%", y: "-50%", scale: 1, opacity: 0.38 };
+    }
+
+    return isMobile
+      ? {
+          x: ["-50%", "-50%", "-50%"],
+          y: ["-50%", "calc(-50% + 36px)", "-50%"],
+          scale: [1, 1.08, 1],
+          opacity: [0.28, 0.62, 0.28],
+        }
+      : {
+          x: ["-50%", "-50%", "-50%"],
+          y: ["-50%", "calc(-50% + 84px)", "-50%"],
+          scale: [1, 1.18, 1],
+          opacity: [0.22, 0.68, 0.22],
+        };
+  }, [isMobile, prefersReducedMotion]);
+  const backgroundTransition = useMemo(
+    () => ({
+      duration: prefersReducedMotion ? 0 : isMobile ? 36 : 32,
+      ease: "linear" as const,
+      repeat: prefersReducedMotion ? 0 : Infinity,
+    }),
+    [isMobile, prefersReducedMotion],
+  );
 
   // Theme Colors based on user request
   const primaryColor = isDarkMode ? "#e0c4ff" : "#7C4DFF";
@@ -227,7 +261,9 @@ export default function Portfolio() {
     );
 
     technologies.forEach((technology) => {
-      grouped[technology.category].push(technology);
+      if (technology.category && categoryOrder.includes(technology.category)) {
+        grouped[technology.category].push(technology);
+      }
     });
 
     Object.values(grouped).forEach((items) =>
@@ -257,19 +293,12 @@ export default function Portfolio() {
   }, [isBioExpanded, isModalOpen]);
 
   useEffect(() => {
-    const update = () => {
-      const doc = document.documentElement;
-      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
-      setScrollProgress(window.scrollY / max);
-    };
+    const mobileQuery = window.matchMedia("(max-width: 767px)");
+    const updateMobile = (event: MediaQueryListEvent) =>
+      setIsMobile(event.matches);
 
-    update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    return () => {
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
+    mobileQuery.addEventListener("change", updateMobile);
+    return () => mobileQuery.removeEventListener("change", updateMobile);
   }, []);
 
   useEffect(() => {
@@ -311,24 +340,14 @@ export default function Portfolio() {
       <motion.div
         className="fixed top-1/2 left-1/2 rounded-full pointer-events-none z-0"
         style={{
-          width: "120vw",
-          height: "120vw",
-          minWidth: "800px",
-          minHeight: "800px",
+          width: "min(100vw, 1200px)",
+          height: "min(100vw, 1200px)",
           background: `radial-gradient(circle, var(--secondary) 0%, ${isDarkMode ? "rgba(17,17,17,0)" : "rgba(224,224,224,0)"} 60%)`,
-          filter: "blur(100px)",
+          filter: isMobile ? "none" : "blur(32px)",
         }}
-        animate={{
-          x: ["-50%", "-50%", "-50%"],
-          y: ["-50%", "calc(-50% + 80px)", "-50%"],
-          scale: [1, 1.3, 1],
-          opacity: [0.4, 0.7, 0.4],
-        }}
-        transition={{
-          duration: 60,
-          ease: "easeInOut",
-          repeat: Infinity,
-        }}
+        initial={false}
+        animate={backgroundAnimation}
+        transition={backgroundTransition}
       />
 
       {/* Eye-care overlay (no layout/position side effects like CSS filter) */}
@@ -350,10 +369,28 @@ export default function Portfolio() {
 
       {/* Top-right actions */}
       <div className="fixed top-4 right-4 z-[60] flex items-center gap-2">
+        <button
+          type="button"
+          aria-label={t('cambiarIdioma', 'Cambiar idioma')}
+          onClick={() =>
+            void i18next.changeLanguage(
+              i18next.resolvedLanguage === "es" ? "en" : "es",
+            )
+          }
+          className={[
+            "inline-flex h-10 w-11 items-center justify-center rounded-lg border",
+            "text-xs font-semibold backdrop-blur-xl transition-colors duration-300",
+            isDarkMode
+              ? "border-white/10 bg-[#111111]/40 text-white/80 hover:bg-white/10 hover:text-white"
+              : "border-black/10 bg-white/60 text-black/70 hover:bg-black/5 hover:text-black",
+          ].join(" ")}
+        >
+          {i18next.resolvedLanguage === "es" ? "EN" : "ES"}
+        </button>
         <motion.button
           type="button"
           aria-label={
-            isDarkMode ? "Cambiar a modo día" : "Cambiar a modo noche"
+            isDarkMode ? t('cambiarAModoDia', 'Cambiar a modo día') : t('cambiarAModoNoche', 'Cambiar a modo noche')
           }
           onClick={() => setIsDarkMode((v) => !v)}
           className={[
@@ -383,8 +420,8 @@ export default function Portfolio() {
           type="button"
           aria-label={
             isEyeCareMode
-              ? "Desactivar protector de vista"
-              : "Activar protector de vista"
+              ? t('desactivarProtectorDeVista', 'Desactivar protector de vista')
+              : t('activarProtectorDeVista', 'Activar protector de vista')
           }
           onClick={() => setIsEyeCareMode((v) => !v)}
           className={[
@@ -416,29 +453,25 @@ export default function Portfolio() {
       </div>
 
       {/* Mobile Progress + Active section toast */}
-      <div className="fixed top-0 left-0 right-0 z-50 md:hidden">
-        <div className="relative h-[2px] bg-white/10">
-          <motion.div
-            className="absolute left-0 top-0 h-full bg-[#e0c4ff]"
-            animate={{ width: `${Math.round(scrollProgress * 100)}%` }}
-            transition={{ type: "tween", duration: 0.15 }}
-          />
-        </div>
+      {isMobile && (
+        <div className="fixed top-0 left-0 right-0 z-50">
+          <MobileScrollProgress />
 
-        <motion.div
-          className="pointer-events-none flex justify-center pt-3"
-          initial={false}
-          animate={{
-            opacity: showActiveToast ? 1 : 0,
-            y: showActiveToast ? 0 : -8,
-          }}
-          transition={{ duration: 0.25, ease: "easeOut" }}
-        >
-          <div className="backdrop-blur-xl bg-[var(--bg)]/60 border border-[var(--text)]/10 rounded-full px-4 py-2 text-[11px] tracking-[0.22em] uppercase font-bold text-[var(--primary)]">
-            {activeSection}
-          </div>
-        </motion.div>
-      </div>
+          <motion.div
+            className="pointer-events-none flex justify-center pt-3"
+            initial={false}
+            animate={{
+              opacity: showActiveToast ? 1 : 0,
+              y: showActiveToast ? 0 : -8,
+            }}
+            transition={{ duration: 0.25, ease: "easeOut" }}
+          >
+            <div className="backdrop-blur-xl bg-[var(--bg)]/60 border border-[var(--text)]/10 rounded-full px-4 py-2 text-[11px] tracking-[0.22em] uppercase font-bold text-[var(--primary)]">
+              {activeSection}
+            </div>
+          </motion.div>
+        </div>
+      )}
 
       {/* Navigation Sidebar */}
       <AnimatePresence>
@@ -487,8 +520,10 @@ export default function Portfolio() {
         <div id="biografia" className="w-full relative scroll-mt-32">
           <div className="text-center mb-16">
             <h1 className="text-5xl md:text-7xl font-bold tracking-tight">
-              Hola, soy{" "}
-              <span className="text-[var(--primary)] ">Luis Campos</span>
+              <Trans i18nKey="holaSoyLuisCampos">
+                Hola, soy{" "}
+                <span className="text-[var(--primary)] ">Luis Campos</span>
+              </Trans>
             </h1>
           </div>
 
@@ -511,36 +546,38 @@ export default function Portfolio() {
                   <div className="absolute top-0 left-0 right-0 h-1px bg-linear-to-r from-transparent via-[var(--text)]/10 to-transparent" />
 
                   <p className="text-xs tracking-[0.3em] text-[var(--text)]/40 uppercase mb-8">
-                    Carta de presentación
+                    {t('cartaDePresentacion', 'Carta de presentación')}
                   </p>
 
                   <p className="text-lg md:text-2xl text-[var(--text)]/70 leading-relaxed font-light max-w-3xl mx-auto mb-16">
-                    Desarrollador con experiencia tanto{" "}
-                    <strong className="text-[var(--text)] font-medium">
-                      académica como laboral
-                    </strong>
-                    . Un profesional proactivo con facilidad de comunicación en
-                    español e inglés técnico, habituado a trabajar en equipos
-                    grandes y pequeños, con lógica excelente para adaptarse a
-                    nuevos desarrollos, paciente y dedicado.
+                    <Trans i18nKey="desarrolladorConExperienciaTanto">
+                      Desarrollador con experiencia tanto{" "}
+                      <strong className="text-[var(--text)] font-medium">
+                        académica como laboral
+                      </strong>
+                      . Un profesional proactivo con facilidad de comunicación en
+                      español e inglés técnico, habituado a trabajar en equipos
+                      grandes y pequeños, con lógica excelente para adaptarse a
+                      nuevos desarrollos, paciente y dedicado.
+                    </Trans>
                   </p>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-16 relative">
                     <div className="absolute top-0 bottom-0 left-1/2 w-1px bg-[var(--text)]/5 hidden md:block" />
                     <div>
                       <p className="text-xs tracking-[0.2em] text-[var(--text)]/40 uppercase mb-3">
-                        Ubicación
+                        {t('ubicacion', 'Ubicación')}
                       </p>
                       <p className="text-[var(--text)]/90 font-medium">
-                        Venezuela, VE / Remote GMT-4
+                        {t('venezuelaVeRemoteGmt4', 'Venezuela, VE / Remote GMT-4')}
                       </p>
                     </div>
                     <div>
                       <p className="text-xs tracking-[0.2em] text-[var(--text)]/40 uppercase mb-3">
-                        Enfoque
+                        {t('enfoque', 'Enfoque')}
                       </p>
                       <p className="text-[var(--text)]/90 font-medium">
-                        Full Stack Developer & AI Cloud Engineer
+                        {t('fullStackDeveloperAiCloudEngineer', 'Full Stack Developer & AI Cloud Engineer')}
                       </p>
                     </div>
                   </div>
@@ -550,7 +587,7 @@ export default function Portfolio() {
                       onClick={() => setIsBioExpanded(true)}
                       className=" text-[var(--bg)] bg-[var(--primary)] px-8 py-4 rounded-xl text-xs font-bold tracking-widest uppercase hover:opacity-90 hover:scale-105 active:scale-95 transition-all duration-300"
                     >
-                      Leer Biografía
+                      {t('leerBiografia', 'Leer Biografía')}
                     </button>
                   </div>
                 </motion.div>
@@ -569,7 +606,7 @@ export default function Portfolio() {
           >
             <div className="h-20 w-[1px] bg-linear-to-b from-[var(--text)]/20 to-transparent" />
             <div className="text-[10px] md:text-xs font-bold uppercase tracking-[0.3em] text-[var(--primary)]">
-              Formación
+              {t('formacion', 'Formación')}
             </div>
           </div>
         </div>
@@ -587,7 +624,7 @@ export default function Portfolio() {
             }
           >
             <div className="text-[10px] md:text-xs font-bold uppercase tracking-[0.3em] text-[var(--text)]/40">
-              Biografía
+              {t('biografia', 'Biografía')}
             </div>
             <div className="h-20 w-[1px] bg-linear-to-t from-white/20 to-transparent" />
           </div>
@@ -600,12 +637,16 @@ export default function Portfolio() {
             className="text-center mb-20 md:mb-32"
           >
             <h2 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight">
-              Formación{" "}
-              <span className="relative inline-block">
-                Académica
-                <div className="absolute -bottom-3 left-0 right-0 h-[3px] bg-[var(--primary)]/40 rounded-full" />
-              </span>{" "}
-              y Cursos
+              <Trans
+                i18nKey="formacionAcademicaYCursos"
+                components={{
+                  emphasis: (
+                    <span className="relative inline-block">
+                      <div className="absolute -bottom-3 left-0 right-0 h-[3px] bg-[var(--primary)]/40 rounded-full" />
+                    </span>
+                  ),
+                }}
+              />
             </h2>
           </motion.div>
 
@@ -623,48 +664,48 @@ export default function Portfolio() {
             {[
               {
                 year: "2013 — 2018",
-                title: "Bachiller en ciencias",
-                institution: "U.E.C.A Dr Braulio Perez Marcio, Maturín",
+                title: t('bachillerEnCiencias', 'Bachiller en ciencias'),
+                institution: t('uecaDrBraulioPerezMarcioMaturin', 'U.E.C.A Dr Braulio Perez Marcio, Maturín'),
                 // detail: "ESPECIALIDAD EN PERIODISMO DIGITAL",
                 align: "left",
                 primary: true,
               },
               {
                 year: "2018 — 2019",
-                title: "Ingeniería en Sistemas",
-                institution: "Instituto Universitario Politecnico Santiago Mariño",
+                title: t('ingenieriaEnSistemas', 'Ingeniería en Sistemas'),
+                institution: t('institutoUniversitarioPolitecnico', 'Instituto Universitario Politecnico Santiago Mariño'),
                 align: "right",
               },
               {
-                year: "Noviembre 2021",
-                title: "Diploma Ingles A1 — A2",
-                institution: "Liceo Ildefonso Nuñez Mares, Maturín",
+                year: `${t('noviembre', 'Noviembre')} 2021`,
+                title: t('diplomaInglesA1A2', 'Diploma Ingles A1 — A2'),
+                institution: t('liceoIldefonsoNunezMaresMaturin', 'Liceo Ildefonso Nuñez Mares, Maturín'),
                 align: "left",
               },
               {
-                year: "Febrero 2022",
-                title: "Diploma Ingles B1",
-                institution: "Liceo Ildefonso Nuñez Mares, Maturín",
+                year: `${t('febrero', 'Febrero')} 2022`,
+                title: t('diplomaInglesB1', 'Diploma Ingles B1'),
+                institution: t('liceoIldefonsoNunezMaresMaturin', 'Liceo Ildefonso Nuñez Mares, Maturín'),
                 align: "right",
               },
               {
-                year: "Noviembre 2022",
-                title: "Diploma Introduccion a PHP",
-                institution: "Infocentro Colegio Uruguay, Maturín",
+                year: `${t('noviembre', 'Noviembre')} 2022`,
+                title: t('diplomaIntroduccionAPhp', 'Diploma Introduccion a PHP'),
+                institution: t('infocentroColegioUruguayMaturin', 'Infocentro Colegio Uruguay, Maturín'),
                 align: "left",
               },
               {
                 year: "2022 — 2025",
-                title: "Tecnico Superior Universitario en Informatica",
-                institution: "Universidad Bolivariana De Venezuela, Maturín",
-                detail: "Finalizado",
+                title: t('tecnicoSuperiorUniversitarioEn', 'Tecnico Superior Universitario en Informatica'),
+                institution: t('universidadBolivarianaDeVenezuelaMaturin', 'Universidad Bolivariana De Venezuela, Maturín'),
+                detail: t('finalizado', 'Finalizado'),
                 align: "right",
               },
               {
-                year: "2025 — Presente",
-                title: "Licenciatura en Informatica",
-                institution: "Universidad Bolivariana De Venezuela, Maturín",
-                detail: "En curso",
+                year: t('presente', '2025 — Presente'),
+                title: t('licenciaturaEnInformatica', 'Licenciatura en Informatica'),
+                institution: t('universidadBolivarianaDeVenezuelaMaturin', 'Universidad Bolivariana De Venezuela, Maturín'),
+                detail: t('enCurso', 'En curso'),
                 align: "left",
               },
             ].map((item, idx) => {
@@ -727,15 +768,13 @@ export default function Portfolio() {
               className="bg-[var(--bg)]/40 backdrop-blur-xl rounded-[2rem] border border-[var(--text)]/5 p-8 md:p-12 relative overflow-hidden group hover:border-[var(--text)]/10 transition-all duration-300 shadow-2xl"
             >
               <p className="text-[10px] tracking-[0.2em] text-[var(--primary)] uppercase mb-4 font-bold">
-                FILOSOFÍA
+                {t('filosofia', 'FILOSOFÍA')}
               </p>
               <h4 className="text-2xl md:text-3xl font-bold mb-6">
-                Aprendizaje Perpetuo
+                {t('aprendizajePerpetuo', 'Aprendizaje Perpetuo')}
               </h4>
               <p className="text-[var(--text)]/60 font-light text-sm md:text-base leading-relaxed max-w-sm">
-                Cada curso y título representa un nodo en una red de
-                conocimiento en constante expansión, centrada en la intersección
-                de la tecnología y la humanidad.
+                {t('cadaCursoYTituloRepresentaUnNodoEnUnaRed', 'Cada curso y título representa un nodo en una red de conocimiento en constante expansión, centrada en la intersección de la tecnología y la humanidad.')}
               </p>
               <div className="absolute -bottom-10 -right-10 opacity-[0.03] text-[var(--text)] rotate-[-15deg] group-hover:scale-110 transition-transform duration-500">
                 <svg
@@ -764,17 +803,17 @@ export default function Portfolio() {
             >
               <img
                 src="https://images.unsplash.com/photo-1497215842964-222b430dc094?q=80&w=800&auto=format&fit=crop"
-                alt="Workspace desk"
+                alt={t('workspaceDesk', 'Workspace desk')}
                 className="absolute inset-0 w-full h-full object-cover grayscale opacity-20 group-hover:scale-105 group-hover:opacity-30 transition-all duration-700 mix-blend-luminosity"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[var(--bg)] via-[var(--bg)]/70 to-transparent" />
 
               <div className="relative z-10 w-full">
                 <p className="text-[10px] tracking-[0.2em] text-[var(--primary)] uppercase mb-3 font-bold">
-                  UBICACIÓN
+                  {t('ubicacion2', 'UBICACIÓN')}
                 </p>
                 <h4 className="text-2xl md:text-3xl font-bold text-[var(--text)]">
-                  Maturín, VE
+                  {t('maturinVe', 'Maturín, VE')}
                 </h4>
               </div>
             </motion.div>
@@ -790,7 +829,7 @@ export default function Portfolio() {
           >
             <div className="h-20 w-[1px] bg-linear-to-b from-[var(--text)]/20 to-transparent" />
             <div className="text-[10px] md:text-xs font-bold uppercase tracking-[0.3em] text-[var(--primary)]">
-              Habilidades
+              {t('habilidades', 'Habilidades')}
             </div>
           </div>
         </div>
@@ -808,7 +847,7 @@ export default function Portfolio() {
             }
           >
             <div className="text-[10px] md:text-xs font-bold uppercase tracking-[0.3em] text-[var(--text)]/40">
-              Formación
+              {t('formacion', 'Formación')}
             </div>
             <div className="h-20 w-[1px] bg-linear-to-t from-[var(--text)]/20 to-transparent" />
           </div>
@@ -821,7 +860,7 @@ export default function Portfolio() {
             className="text-center mb-16 md:mb-24"
           >
             <h2 className="text-4xl md:text-5xl font-bold tracking-tight">
-              Habilidades
+              {t('habilidades', 'Habilidades')}
             </h2>
           </motion.div>
 
@@ -836,8 +875,7 @@ export default function Portfolio() {
             </div>
           ) : technologiesError ? (
             <div className="rounded-[2rem] border border-red-500/20 bg-[#111111]/40 p-8 text-center text-sm text-red-200">
-              No se pudieron cargar las tecnologías. Intenta nuevamente más
-              tarde.
+              {t('noSePudieronCargarLasTecnologiasIntenta', 'No se pudieron cargar las tecnologías. Intenta nuevamente más tarde.')}
               {technologiesErrorObject instanceof Error && (
                 <div className="mt-3 text-xs text-red-400">
                   {technologiesErrorObject.message}
@@ -849,7 +887,7 @@ export default function Portfolio() {
               {activeCategories.length === 0 ? (
                 <div className="rounded-4xl border border-white/10 bg-[#111111]/40 p-8 text-center">
                   <p className="text-sm text-white/70">
-                    Aún no hay tecnologías cargadas en Supabase.
+                    {t('aunNoHayTecnologiasCargadasEnSupabase', 'Aún no hay tecnologías cargadas en Supabase.')}
                   </p>
                 </div>
               ) : (
@@ -869,10 +907,10 @@ export default function Portfolio() {
                     className="relative rounded-4xl border border-[var(--text)]/10 bg-[var(--bg)]/40 p-8 shadow-2xl overflow-hidden"
                   >
                     <h3 className="text-2xl font-bold mb-2 text-[var(--text)]">
-                      {categoryLabels[category]}
+                      {t(categoryLabelKeys[category])}
                     </h3>
                     <p className="text-sm leading-6 text-[var(--text)]/60 mb-6">
-                      {categoryDescriptions[category]}
+                      {t(categoryDescriptionKeys[category])}
                     </p>
 
                     <div className="space-y-4">
@@ -906,7 +944,7 @@ export default function Portfolio() {
                                   />
                                 ) : (
                                   <span className="text-[10px] uppercase tracking-[0.2em] text-[var(--text)]/50">
-                                    N/A
+                                    {t('na', 'N/A')}
                                   </span>
                                 )}
                               </div>
@@ -924,28 +962,35 @@ export default function Portfolio() {
 
                             <div className="flex items-center justify-between gap-3 flex-wrap">
                               <span className="rounded-full bg-[var(--primary)]/15 px-3 py-1 text-[10px] uppercase tracking-[0.2em] text-[var(--primary)]">
-                                {levelLabels[technology.level]}
+                                {technology.level
+                                  ? t(levelLabelKeys[technology.level])
+                                  : t('noDefinida', 'No definida')}
                               </span>
-                              <div className="w-full sm:w-2/3 h-2 rounded-full bg-[var(--text)]/10 overflow-hidden">
+                              <motion.div
+                                variants={{ hidden: {}, visible: {} }}
+                                initial="hidden"
+                                whileInView="visible"
+                                viewport={{ once: true }}
+                                className="w-full sm:w-2/3 h-2 rounded-full bg-[var(--text)]/10 overflow-hidden"
+                              >
                                 <motion.div
-                                  initial={{ width: 0 }}
-                                  whileInView={{
-                                    width:
-                                      levelBarStyles[technology.level].width,
+                                  variants={{
+                                    hidden: { scaleX: 0 },
+                                    visible: {
+                                      scaleX: technology.level
+                                        ? levelBarStyles[technology.level].scale
+                                        : 0,
+                                    },
                                   }}
-                                  viewport={{ once: true }}
                                   transition={{
                                     duration: 1,
                                     delay: 0.5 + techIndex * 0.1,
                                     ease: "easeOut",
                                   }}
-                                  whileHover={{
-                                    scale: 1.05,
-                                    transition: { duration: 0.2 },
-                                  }}
-                                  className={`${levelBarStyles[technology.level].color} h-full rounded-full`}
+                                  style={{ transformOrigin: "left" }}
+                                  className={`${technology.level ? levelBarStyles[technology.level].color : "bg-white/20"} h-full w-full rounded-full`}
                                 />
-                              </div>
+                              </motion.div>
                             </div>
                           </motion.div>
                         ),
@@ -969,7 +1014,7 @@ export default function Portfolio() {
             }
           >
             <div className="text-[10px] md:text-xs font-bold uppercase tracking-[0.3em] text-[var(--text)]/40">
-              Habilidades
+              {t('habilidades', 'Habilidades')}
             </div>
             <div className="h-20 w-[1px] bg-linear-to-t from-[var(--text)]/20 to-transparent" />
           </div>
@@ -982,32 +1027,32 @@ export default function Portfolio() {
             className="text-center mb-16 md:mb-24"
           >
             <h2 className="text-4xl md:text-5xl font-bold tracking-tight">
-              Proyectos
+              {t('proyectos', 'Proyectos')}
             </h2>
             <p className="text-[var(--text)]/60 mt-4 max-w-2xl mx-auto">
-              Explora mi trabajo más reciente y descubre cómo he aplicado
-              diferentes tecnologías para crear soluciones innovadoras
+              {t('exploraMiTrabajoMasRecienteYDescubreComo', 'Explora mi trabajo más reciente y descubre cómo he aplicado diferentes tecnologías para crear soluciones innovadoras')}
             </p>
           </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="block md:hidden"
-          >
-            <ProjectCarouselMobile />
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, scale: 0.98 }}
-            whileInView={{ opacity: 1, scale: 1 }}
-            viewport={{ once: true }}
-            transition={{ duration: 0.8 }}
-            className="hidden md:block"
-          >
-            <ProjectCarousel />
-          </motion.div>
+          {isMobile ? (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.8 }}
+            >
+              <ProjectCarouselMobile />
+            </motion.div>
+          ) : (
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              whileInView={{ opacity: 1, scale: 1 }}
+              viewport={{ once: true }}
+              transition={{ duration: 0.8 }}
+            >
+              <ProjectCarousel />
+            </motion.div>
+          )}
         </div>
         <div className="h-[40vh]" />
 
@@ -1026,31 +1071,27 @@ export default function Portfolio() {
             >
               <div className="space-y-6">
                 <p className="text-[var(--primary)] text-xs uppercase tracking-[0.4em] font-bold">
-                  Filosofía
+                  {t('filosofia2', 'Filosofía')}
                 </p>
                 <h2 className="text-5xl md:text-6xl font-bold text-[var(--text)] leading-[1.05] tracking-tight">
-                  Crafting <br />
-                  <span className="text-[var(--text)]/30 italic">
-                    Performance.
-                  </span>
-                  <br />
-                  through refined code
+                  <Trans i18nKey="craftingPerformanceThroughRefinedCode">
+                    Crafting <br />
+                    <span className="text-[var(--text)]/30 italic">
+                      Performance.
+                    </span>
+                    <br />
+                    through refined code
+                  </Trans>
                 </h2>
               </div>
 
               <div className="space-y-8 max-w-lg">
                 <p className="text-[var(--text)]/60 text-lg leading-relaxed font-light">
-                  Entiendo el desarrollo como un equilibrio perfecto entre
-                  potencia y sutileza. No se trata solo de construir funciones,
-                  sino de esculpir algoritmos eficientes que garanticen una
-                  velocidad asombrosa y una fluidez impecable en cada píxel,
-                  elevando el código a una forma de arte técnico.
+                  {t('entiendoElDesarrolloComoUnEquilibrio', 'Entiendo el desarrollo como un equilibrio perfecto entre potencia y sutileza. No se trata solo de construir funciones, sino de esculpir algoritmos eficientes que garanticen una velocidad asombrosa y una fluidez impecable en cada píxel, elevando el código a una forma de arte técnico.')}
                 </p>
                 <div className="pt-4 border-l border-[var(--text)]/10 pl-8">
                   <p className="text-[var(--text)]/40 italic font-light text-md leading-relaxed">
-                    "La verdadera optimización no es solo reducir milisegundos,
-                    sino crear una armonía invisible donde la elegancia del
-                    código impulsa una experiencia excepcional."
+                    {t('laVerdaderaOptimizacionNoEsSoloReducir', '"La verdadera optimización no es solo reducir milisegundos, sino crear una armonía invisible donde la elegancia del código impulsa una experiencia excepcional."')}
                   </p>
                 </div>
               </div>
@@ -1062,7 +1103,7 @@ export default function Portfolio() {
               >
                 <img
                   src="https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?q=80&w=800&auto=format&fit=crop"
-                  alt="Minimalist Architecture"
+                  alt={t('minimalistArchitecture', 'Minimalist Architecture')}
                   className="w-full h-full object-cover grayscale opacity-40 group-hover:opacity-80 group-hover:grayscale-0 transition-all duration-1000"
                 />
                 <div className="absolute inset-0 bg-linear-to-t from-[var(--bg)] via-transparent to-transparent opacity-60" />
@@ -1082,16 +1123,16 @@ export default function Portfolio() {
               <div className="grid grid-cols-1  sm:grid-cols-3 gap-12 mt-20 px-8">
                 <div className="space-y-4">
                   <p className="text-[10px] uppercase tracking-[0.3em] font-bold text-[var(--primary)]">
-                    Coordenadas
+                    {t('coordenadas', 'Coordenadas')}
                   </p>
                   <div className="text-[var(--text)]/50 text-sm space-y-1">
-                    <p>Maturín, Venezuela</p>
-                    <p>GMT -4</p>
+                    <p>{t('maturinVenezuela', 'Maturín, Venezuela')}</p>
+                    <p>{t('gmt4', 'GMT -4')}</p>
                   </div>
                 </div>
                 <div className="space-y-4">
                   <p className="text-[10px] uppercase tracking-[0.3em] font-bold text-[var(--primary)]">
-                    Redes
+                    {t('redes', 'Redes')}
                   </p>
                   <div className="flex flex-col gap-2 text-[var(--text)]/50 text-sm">
                     <a
@@ -1099,33 +1140,33 @@ export default function Portfolio() {
                       target="_blank"
                       className="hover:text-[var(--text)] transition-colors"
                     >
-                      LinkedIn
+                      {t('linkedin', 'LinkedIn')}
                     </a>
                     <a
                       href="https://github.com/RuisuCode"
                       target="_blank"
                       className="hover:text-[var(--text)] transition-colors"
                     >
-                      GitHub
+                      {t('github', 'GitHub')}
                     </a>
                   </div>
                 </div>
                 <div className="flex flex-col gap-2 ">
                   <p className="text-[10px] uppercase tracking-[0.3em] font-bold text-[var(--primary)]">
-                    Directo
+                    {t('directo', 'Directo')}
                   </p>
                   <a
-                    href="mailto:theboss7lol@gmail.com"
+                    href={`mailto:${contactEmail}`}
                     className="text-[var(--text)]/50 text-sm hover:text-[var(--text)] transition-all wrap-break-words"
                   >
-                    theboss7lol@gmail.com
+                    {contactEmail}
                   </a>
                   <a
                     href="/documents/CV%202.5%20Luis%20Alejandro%20Campos.pdf"
                     download
                       className="text-[var(--text)]/50 text-sm hover:text-[var(--text)] transition-all wrap-break-words"
                   >
-                    Descargar mi CV
+                    {t('descargarMiCv', 'Descargar mi CV')}
                   </a>
                 </div>
               </div>
@@ -1135,7 +1176,7 @@ export default function Portfolio() {
 
         <footer className="w-full border-t border-[var(--text)]/5 py-12 px-6 md:px-0 flex flex-col md:flex-row justify-between items-center gap-8 mt-20">
           <p className="text-[var(--text)]/20 text-[10px] uppercase tracking-widest font-medium text-center md:text-left">
-            © {new Date().getFullYear()} Luis Campos · Diseñado y desarrollado por mí mismo
+            © {new Date().getFullYear()} {t('luisCamposDisenadoYDesarrolladoPorMi', 'Luis Campos · Diseñado y desarrollado por mí mismo')}
           </p>
     
         </footer>
@@ -1174,7 +1215,7 @@ export default function Portfolio() {
               whileTap={{ scale: 0.96 }}
             >
               <span className="text-[10px] tracking-[0.2em] font-bold uppercase whitespace-nowrap">
-                BACK
+                {t('back', 'BACK')}
               </span>
               <div className="w-1.5 h-1.5 rounded-full bg-[var(--primary)] shadow-[0_0_8px_var(--primary)]" />
             </motion.button>
@@ -1189,52 +1230,60 @@ export default function Portfolio() {
               >
                 <div className="absolute left-0 top-0 bottom-0 hidden md:flex items-center">
                   <span className="transform -rotate-90 origin-center text-[10px] tracking-[0.3em] uppercase opacity-30 font-bold whitespace-nowrap -ml-28">
-                    BIOGRAPHY
+                    {t('biography', 'BIOGRAPHY')}
                   </span>
                 </div>
 
                 <h2 className="text-4xl md:text-5xl lg:text-6xl xl:text-7xl font-light leading-[1.1] mb-4 lg:mb-6 text-center lg:text-left">
-                  Crafting <br className="hidden lg:block" />
-                  <span className="italic text-[var(--primary)]">
-                    Performance
-                  </span>{" "}
-                  <span className="lg:hidden"></span>
-                  <br className="hidden lg:block" />
-                  through refined <br className="hidden lg:block" />
-                  code.
+                  <Trans i18nKey="craftingPerformanceThroughRefinedCode2">
+                    Crafting <br className="hidden lg:block" />
+                    <span className="italic text-[var(--primary)]">
+                      Performance
+                    </span>{" "}
+                    <span className="lg:hidden"></span>
+                    <br className="hidden lg:block" />
+                    through refined <br className="hidden lg:block" />
+                    code.
+                  </Trans>
                 </h2>
 
                 <div className="space-y-3 lg:space-y-6 text-sm lg:text-lg opacity-70 font-light max-w-2xl text-center lg:text-left mx-auto lg:mx-0">
                   <p>
-                    Soy un <strong>Desarrollador Full Stack</strong>
-                    (T.S.U. en Informática) con una sólida trayectoria que
-                    combina la rigurosidad académica con la ejecución práctica
-                    en entornos de desarrollo profesional, tanto presenciales
-                    como remotos. Me especializo en el ecosistema moderno de
-                    JavaScript y TypeScript, con un dominio avanzado de
-                    <strong>React</strong> y <strong>Next.js</strong> para el
-                    frontend, y<strong> Node.js (Express, AdonisJS) </strong>
-                    para la arquitectura de servidores.
+                    <Trans i18nKey="soyUnDesarrolladorFullStacktsuEn">
+                      Soy un <strong>Desarrollador Full Stack</strong>
+                      (T.S.U. en Informática) con una sólida trayectoria que
+                      combina la rigurosidad académica con la ejecución práctica
+                      en entornos de desarrollo profesional, tanto presenciales
+                      como remotos. Me especializo en el ecosistema moderno de
+                      JavaScript y TypeScript, con un dominio avanzado de
+                      <strong>React</strong> y <strong>Next.js</strong> para el
+                      frontend, y<strong> Node.js (Express, AdonisJS) </strong>
+                      para la arquitectura de servidores.
+                    </Trans>
                   </p>
                   <p className="hidden md:block">
-                    Mi enfoque principal es la creación de{" "}
-                    <strong>productos digitales</strong>
-                    que no solo sean funcionalmente robustos, sino también
-                    altamente escalables y centrados en la experiencia del
-                    usuario. Experto en la construcción de interfaces modernas y
-                    dinámicas utilizando <strong>Tailwind CSS</strong>,{" "}
-                    <strong>Radix UI</strong> y <strong>Framer Motion</strong>
-                    para garantizar animaciones fluidas y diseños totalmente
-                    responsivos.
+                    <Trans i18nKey="miEnfoquePrincipalEsLaCreacionDe">
+                      Mi enfoque principal es la creación de{" "}
+                      <strong>productos digitales</strong>
+                      que no solo sean funcionalmente robustos, sino también
+                      altamente escalables y centrados en la experiencia del
+                      usuario. Experto en la construcción de interfaces modernas y
+                      dinámicas utilizando <strong>Tailwind CSS</strong>,{" "}
+                      <strong>Radix UI</strong> y <strong>Framer Motion</strong>
+                      para garantizar animaciones fluidas y diseños totalmente
+                      responsivos.
+                    </Trans>
                   </p>
                   <p>
-                    <strong>Actualmente</strong>, me encuentro expandiendo
-                    activamente mi aprendizaje en nuevas tecnologías del mercado
-                    y afinando mis competencias en otros idiomas. Esto me
-                    permite mantenerme a la vanguardia de las demandas globales
-                    y colaborar eficazmente en{" "}
-                    <strong>equipos internacionales</strong> de alto
-                    rendimiento.
+                    <Trans i18nKey="actualmenteMeEncuentroExpandiendo">
+                      <strong>Actualmente</strong>, me encuentro expandiendo
+                      activamente mi aprendizaje en nuevas tecnologías del mercado
+                      y afinando mis competencias en otros idiomas. Esto me
+                      permite mantenerme a la vanguardia de las demandas globales
+                      y colaborar eficazmente en{" "}
+                      <strong>equipos internacionales</strong> de alto
+                      rendimiento.
+                    </Trans>
                   </p>
                 </div>
 
@@ -1250,7 +1299,7 @@ export default function Portfolio() {
                     }}
                     className="text-[10px] tracking-[0.3em] uppercase font-bold flex items-center gap-4 hover:text-[var(--primary)] transition-colors"
                   >
-                    DISCOVER PROJECTS
+                    {t('discoverProjects', 'DISCOVER PROJECTS')}
                     <span className="h-px w-12 bg-current" />
                   </button>
                 </div>
@@ -1266,7 +1315,7 @@ export default function Portfolio() {
                 <div className="w-full aspect-4/5 bg-[var(--text)]/5 rounded-2xl overflow-hidden mb-8 relative border border-[var(--text)]/5 shadow-2xl">
                   <img
                     src={profile}
-                    alt="Profile"
+                    alt={t('profile', 'Profile')}
                     className="object-cover w-full h-full grayscale opacity-80 mix-blend-luminosity"
                   />
                   <div className="absolute inset-0 bg-linear-to-t from-[var(--bg)]/40 to-transparent" />
@@ -1275,26 +1324,26 @@ export default function Portfolio() {
                 <div className="w-full space-y-8 px-2">
                   <div className="text-center lg:text-left">
                     <p className="text-[10px] tracking-[0.2em] uppercase opacity-40 mb-2 font-bold">
-                      Location
+                      {t('location', 'Location')}
                     </p>
                     <p className="text-sm font-medium text-[var(--text)]/90">
-                      Venezuela, VE / GMT-4
+                      {t('venezuelaVeGmt4', 'Venezuela, VE / GMT-4')}
                     </p>
                   </div>
 
                   <div className="text-center lg:text-left">
                     <p className="text-[10px] tracking-[0.2em] uppercase opacity-40 mb-2 font-bold">
-                      Focus
+                      {t('focus', 'Focus')}
                     </p>
                     <p className="text-sm font-medium text-[var(--text)]/90">
-                      Full Stack & AI Cloud Engineer
+                      {t('fullStackAiCloudEngineer', 'Full Stack & AI Cloud Engineer')}
                     </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
                     <div className="text-center lg:text-left">
                       <p className="text-[10px] tracking-[0.2em] uppercase opacity-40 mb-3 font-bold">
-                        Networks
+                        {t('networks', 'Networks')}
                       </p>
                       <div className="flex flex-col gap-2">
                         <a
@@ -1302,34 +1351,38 @@ export default function Portfolio() {
                           target="_blank"
                           className="text-xs font-semibold text-[var(--primary)] hover:text-[var(--text)] transition-colors flex items-center justify-center lg:justify-start gap-2"
                         >
-                          LinkedIn <ArrowUpRight size={12} />
+                          {t('linkedin', 'LinkedIn')} <ArrowUpRight size={12} />
                         </a>
                         <a
                           href="https://github.com/RuisuCode"
                           target="_blank"
                           className="text-xs font-semibold text-[var(--primary)] hover:text-[var(--text)] transition-colors flex items-center justify-center lg:justify-start gap-2"
                         >
-                          GitHub <ArrowUpRight size={12} />
+                          {t('github', 'GitHub')} <ArrowUpRight size={12} />
                         </a>
                       </div>
                     </div>
 
                     <div className="text-center lg:text-left">
                       <p className="text-[10px] tracking-[0.2em] uppercase opacity-40 mb-3 font-bold">
-                        Languages
+                        {t('languages', 'Languages')}
                       </p>
                       <div className="flex flex-col gap-2">
                         <p className="text-xs font-semibold text-[var(--text)]/90">
-                          Español{" "}
-                          <span className="text-[10px] opacity-40 font-normal">
-                            (Nativo)
-                          </span>
+                          <Trans i18nKey="espanolNativo">
+                            Español{" "}
+                            <span className="text-[10px] opacity-40 font-normal">
+                              (Nativo)
+                            </span>
+                          </Trans>
                         </p>
                         <p className="text-xs font-semibold text-[var(--text)]/90">
-                          Inglés{" "}
-                          <span className="text-[10px] opacity-40 font-normal">
-                            (B1)
-                          </span>
+                          <Trans i18nKey="inglesB1">
+                            Inglés{" "}
+                            <span className="text-[10px] opacity-40 font-normal">
+                              (B1)
+                            </span>
+                          </Trans>
                         </p>
                       </div>
                     </div>
@@ -1337,12 +1390,12 @@ export default function Portfolio() {
 
                   <div className="text-center lg:text-left pt-4 border-t border-[var(--text)]/5">
                     <p className="text-[10px] tracking-[0.2em] uppercase opacity-40 mb-2 font-bold">
-                      Status
+                      {t('status', 'Status')}
                     </p>
                     <div className="flex items-center justify-center lg:justify-start gap-2">
                       <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse shadow-[0_0_8px_rgba(34,197,94,0.6)]" />
                       <p className="text-xs font-medium text-[var(--text)]/60 italic">
-                        Disponible
+                        {t('disponible', 'Disponible')}
                       </p>
                     </div>
                   </div>

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { ProjectCard } from "./ProjectCard";
+import { FALLBACK_COVER_IMAGE, ProjectCard } from "./ProjectCard";
 import { fetchProjects } from "../services/projectService";
 import type { Project } from "../types/project";
+import { useTranslation } from 'react-i18next'
 
 export const ProjectCarouselMobile: React.FC = () => {
+  const { t } = useTranslation()
   const [projects, setProjects] = useState<Project[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -46,7 +48,7 @@ export const ProjectCarouselMobile: React.FC = () => {
         startTime = Date.now();
         setProgress(0);
       }
-    }, 50); // Actualizar cada 50ms para animación suave
+    }, 1000);
 
     return () => clearInterval(interval);
   }, [isPaused, projects.length, isLoading]);
@@ -88,8 +90,8 @@ export const ProjectCarouselMobile: React.FC = () => {
     return (
       <div className="w-full h-64 flex items-center justify-center">
         <div className="text-center">
-          <p className="text-[var(--text)]/60 mb-4">No hay proyectos disponibles</p>
-          <p className="text-[var(--text)]/40 text-sm">Los proyectos aparecerán aquí una vez que se agreguen a la base de datos</p>
+          <p className="text-[var(--text)]/60 mb-4">{t('noHayProyectosDisponibles', 'No hay proyectos disponibles')}</p>
+          <p className="text-[var(--text)]/40 text-sm">{t('losProyectosApareceranAquiUnaVezQueSe', 'Los proyectos aparecerán aquí una vez que se agreguen a la base de datos')}</p>
         </div>
       </div>
     );
@@ -120,7 +122,7 @@ export const ProjectCarouselMobile: React.FC = () => {
             className="absolute left-4 top-1/2 -translate-y-1/2 w-1/4 h-32 rounded-2xl overflow-hidden z-0"
           >
             <img
-              src={previousProject?.cover_img}
+              src={previousProject.cover_img ?? FALLBACK_COVER_IMAGE}
               alt={previousProject?.name}
               className="w-full h-full object-cover"
               onError={(e) => {
@@ -145,7 +147,7 @@ export const ProjectCarouselMobile: React.FC = () => {
             className="absolute right-4 top-1/2 -translate-y-1/2 w-1/4 h-32 rounded-2xl overflow-hidden z-0"
           >
             <img
-              src={nextProject?.cover_img}
+              src={nextProject.cover_img ?? FALLBACK_COVER_IMAGE}
               alt={nextProject?.name}
               className="w-full h-full object-cover"
               onError={(e) => {
@@ -186,7 +188,7 @@ export const ProjectCarouselMobile: React.FC = () => {
             className="text-[var(--text)]/60 hover:text-[var(--text)] transition-colors duration-200"
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
-            aria-label="Proyecto anterior"
+            aria-label={t('proyectoAnterior', 'Proyecto anterior')}
           >
             <ChevronLeft size={14} />
           </motion.button>
@@ -197,7 +199,7 @@ export const ProjectCarouselMobile: React.FC = () => {
               <motion.div
                 className="h-full bg-[var(--primary)] rounded-full"
                 animate={{ width: `${progress * 100}%` }}
-                transition={{ duration: 0.05, ease: "linear" }}
+                transition={{ duration: 1, ease: "linear" }}
               />
             </div>
             <span className="text-[var(--text)]/60 text-xs font-medium min-w-8">
@@ -214,7 +216,7 @@ export const ProjectCarouselMobile: React.FC = () => {
             className="text-[var(--text)]/60 hover:text-[var(--text)] transition-colors duration-200"
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
-            aria-label="Siguiente proyecto"
+            aria-label={t('siguienteProyecto', 'Siguiente proyecto')}
           >
             <ChevronRight size={14} />
           </motion.button>
@@ -236,7 +238,7 @@ export const ProjectCarouselMobile: React.FC = () => {
               }`}
               whileHover={{ scale: 1.2 }}
               whileTap={{ scale: 0.8 }}
-              aria-label={`Ir al proyecto ${index + 1}`}
+              aria-label={t('irAlProyectoIndex', 'Ir al proyecto {{index}}', { index: index + 1 })}
             />
           ))}
         </div>

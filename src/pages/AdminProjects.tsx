@@ -5,32 +5,14 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
 import { supabase } from "../../utils/supabase";
-
-type ProjectStatus = "in_development" | "finished" | "maintenance" | "planning";
-
-type Project = {
-  id: number;
-  name: string;
-  cover_img: string | null;
-  description: string | null;
-  bucket_folder: string | null;
-  status: ProjectStatus;
-  company_name: string | null;
-  priority_order: number | null;
-};
-
-type Technology = {
-  id: number;
-  name: string;
-  icon_url: string | null;
-  level: string | null;
-  category: string | null;
-};
-
-type LinkInput = {
-  label: string;
-  url: string;
-};
+import { Trans, useTranslation } from 'react-i18next'
+import type {
+  AdminProjectListItem,
+  Project,
+  ProjectLinkInput as LinkInput,
+  ProjectStatus,
+  TechnologyOption,
+} from "../types/project";
 
 type NewProjectInput = {
   name: string;
@@ -45,26 +27,22 @@ type NewProjectInput = {
   links: LinkInput[];
 };
 
-type DeleteProjectInput = {
-  id: number;
-  cover_img: string | null;
-  bucket_folder: string | null;
-};
+type DeleteProjectInput = Pick<
+  Project,
+  "id" | "cover_img" | "bucket_folder"
+>;
 
-type UpdateProjectStatusInput = {
-  id: number;
-  status: ProjectStatus;
-};
+type UpdateProjectStatusInput = Pick<Project, "id" | "status">;
 
 const PROJECTS_QUERY_KEY = ["admin", "projects"];
 const TECHNOLOGIES_QUERY_KEY = ["admin", "technologies"];
 const COVER_IMAGES_BUCKET = "cover_image";
 
-const projectStatusLabel: Record<ProjectStatus, string> = {
-  in_development: "En desarrollo",
-  finished: "Finalizado",
-  maintenance: "Mantenimiento",
-  planning: "En planificación",
+const projectStatusLabelKeys: Record<ProjectStatus, string> = {
+  in_development: "enDesarrollo",
+  finished: "finalizado",
+  maintenance: "mantenimiento",
+  planning: "enPlanificacion",
 };
 
 const sanitizeForBucketName = (value: string) =>
@@ -79,10 +57,11 @@ const sanitizeForBucketName = (value: string) =>
 const isAlreadyExistsError = (message: string) =>
   message.toLowerCase().includes("already exists");
 
-async function fetchProjects() {
+async function fetchProjects(): Promise<AdminProjectListItem[]> {
   const { data, error } = await supabase
     .from("projects")
     .select(
+      // i18next-instrument-ignore-next-line
       "id, name, cover_img, description, bucket_folder, status, company_name, priority_order",
     )
     .order("priority_order", { ascending: true, nullsFirst: false })
@@ -92,7 +71,7 @@ async function fetchProjects() {
     throw new Error(error.message);
   }
 
-  return (data ?? []) as Project[];
+  return (data ?? []) as AdminProjectListItem[];
 }
 
 async function ensureBucketExists(bucketName: string, isPublic: boolean) {
@@ -104,9 +83,10 @@ async function ensureBucketExists(bucketName: string, isPublic: boolean) {
   }
 }
 
-async function fetchTechnologies() {
+async function fetchTechnologies(): Promise<TechnologyOption[]> {
   const { data, error } = await supabase
     .from("technologies")
+    // i18next-instrument-ignore-next-line
     .select("id, name, icon_url, level, category")
     .order("name", { ascending: true });
 
@@ -114,7 +94,7 @@ async function fetchTechnologies() {
     throw new Error(error.message);
   }
 
-  return (data ?? []) as Technology[];
+  return (data ?? []) as TechnologyOption[];
 }
 
 async function createProject(payload: NewProjectInput) {
@@ -301,13 +281,15 @@ async function updateProjectStatus(payload: UpdateProjectStatusInput) {
 }
 
 export default function AdminProjects() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [coverPreview, setCoverPreview] = useState<{
     url: string;
     name: string;
   } | null>(null);
-  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null);
+  const [projectToDelete, setProjectToDelete] =
+    useState<AdminProjectListItem | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [companyName, setCompanyName] = useState("");
@@ -318,12 +300,19 @@ export default function AdminProjects() {
   const [projectImages, setProjectImages] = useState<File[]>([]);
   const [technologyIds, setTechnologyIds] = useState<number[]>([]);
   const [links, setLinks] = useState<LinkInput[]>([
+    // i18next-instrument-ignore-next-line
     { label: "instagram", url: "" },
+    // i18next-instrument-ignore-next-line
     { label: "facebook", url: "" },
+    // i18next-instrument-ignore-next-line
     { label: "github", url: "" },
+    // i18next-instrument-ignore-next-line
     { label: "x", url: "" },
+    // i18next-instrument-ignore-next-line
     { label: "gitlab", url: "" },
+    // i18next-instrument-ignore-next-line
     { label: "tiktok", url: "" },
+    // i18next-instrument-ignore-next-line
     { label: "deploy", url: "" },
   ]);
 
@@ -351,7 +340,7 @@ export default function AdminProjects() {
     mutationFn: createProject,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
-      toast.success("Proyecto creado correctamente");
+      toast.success(t('proyectoCreadoCorrectamente', 'Proyecto creado correctamente'));
       setIsModalOpen(false);
       setName("");
       setDescription("");
@@ -363,12 +352,12 @@ export default function AdminProjects() {
       setProjectImages([]);
       setTechnologyIds([]);
       setLinks([
-        { label: "Red social", url: "" },
-        { label: "Live Demo", url: "" },
+        { label: t('redSocial', 'Red social'), url: "" },
+        { label: t('liveDemo', 'Live Demo'), url: "" },
       ]);
     },
     onError: (err: Error) => {
-      toast.error(err.message || "No se pudo crear el proyecto");
+      toast.error(err.message || t('noSePudoCrearElProyecto', 'No se pudo crear el proyecto'));
     },
   });
 
@@ -376,11 +365,11 @@ export default function AdminProjects() {
     mutationFn: deleteProject,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
-      toast.success("Proyecto eliminado correctamente");
+      toast.success(t('proyectoEliminadoCorrectamente', 'Proyecto eliminado correctamente'));
       setProjectToDelete(null);
     },
     onError: (err: Error) => {
-      toast.error(err.message || "No se pudo eliminar el proyecto");
+      toast.error(err.message || t('noSePudoEliminarElProyecto', 'No se pudo eliminar el proyecto'));
     },
   });
 
@@ -388,10 +377,10 @@ export default function AdminProjects() {
     mutationFn: updateProjectStatus,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: PROJECTS_QUERY_KEY });
-      toast.success("Estado del proyecto actualizado");
+      toast.success(t('estadoDelProyectoActualizado', 'Estado del proyecto actualizado'));
     },
     onError: (err: Error) => {
-      toast.error(err.message || "No se pudo actualizar el estado");
+      toast.error(err.message || t('noSePudoActualizarElEstado', 'No se pudo actualizar el estado'));
     },
   });
 
@@ -399,18 +388,18 @@ export default function AdminProjects() {
     event.preventDefault();
 
     if (!name.trim()) {
-      toast.error("El nombre del proyecto es requerido");
+      toast.error(t('elNombreDelProyectoEsRequerido', 'El nombre del proyecto es requerido'));
       return;
     }
 
     if (!coverFile) {
-      toast.error("Debes seleccionar una imagen de portada");
+      toast.error(t('debesSeleccionarUnaImagenDePortada', 'Debes seleccionar una imagen de portada'));
       return;
     }
 
     const parsedPriority = Number(priorityOrder);
     if (!Number.isFinite(parsedPriority)) {
-      toast.error("La prioridad debe ser un numero valido");
+      toast.error(t('laPrioridadDebeSerUnNumeroValido', 'La prioridad debe ser un numero valido'));
       return;
     }
 
@@ -440,10 +429,10 @@ export default function AdminProjects() {
           </div>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-white">
-              Proyects
+              {t('proyects', 'Proyects')}
             </h1>
             <p className="text-sm text-white/50">
-              Lista, crea y publica proyectos del portfolio.
+              {t('listaCreaYPublicaProyectosDelPortfolio', 'Lista, crea y publica proyectos del portfolio.')}
             </p>
           </div>
         </div>
@@ -457,19 +446,19 @@ export default function AdminProjects() {
           transition={{ type: "spring", stiffness: 600, damping: 35 }}
         >
           <Plus className="h-4 w-4" />
-          Agregar proyecto
+          {t('agregarProyecto', 'Agregar proyecto')}
         </motion.button>
       </div>
 
       {isLoading ? (
         <div className="rounded-xl border border-white/8 bg-[#141414]/80 p-10 text-center text-sm text-white/60">
-          Cargando proyectos...
+          {t('cargandoProyectos', 'Cargando proyectos...')}
         </div>
       ) : null}
 
       {isError ? (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
-          Ocurrio un error al cargar proyectos: {(error as Error)?.message}
+          {t('ocurrioUnErrorAlCargarProyectos', 'Ocurrio un error al cargar proyectos:')} {(error as Error)?.message}
         </div>
       ) : null}
 
@@ -477,20 +466,20 @@ export default function AdminProjects() {
         <div className="overflow-hidden rounded-xl border border-white/8 bg-[#141414]/80">
           {projects.length === 0 ? (
             <div className="p-10 text-center text-sm text-white/45">
-              Aun no hay proyectos registrados.
+              {t('aunNoHayProyectosRegistrados', 'Aun no hay proyectos registrados.')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
                 <thead className="border-b border-white/8 bg-white/5 text-xs uppercase tracking-wide text-white/55">
                   <tr>
-                    <th className="px-4 py-3">Proyecto</th>
-                    <th className="px-4 py-3">Empresa</th>
-                    <th className="px-4 py-3">Estado</th>
-                    <th className="px-4 py-3">Prioridad</th>
-                    <th className="px-4 py-3">Bucket</th>
-                    <th className="px-4 py-3">Cover</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
+                    <th className="px-4 py-3">{t('proyecto', 'Proyecto')}</th>
+                    <th className="px-4 py-3">{t('empresa', 'Empresa')}</th>
+                    <th className="px-4 py-3">{t('estado', 'Estado')}</th>
+                    <th className="px-4 py-3">{t('prioridad', 'Prioridad')}</th>
+                    <th className="px-4 py-3">{t('bucket', 'Bucket')}</th>
+                    <th className="px-4 py-3">{t('cover', 'Cover')}</th>
+                    <th className="px-4 py-3 text-right">{t('acciones', 'Acciones')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -519,16 +508,16 @@ export default function AdminProjects() {
                           className="rounded-md border border-white/12 bg-[#1a1a1a] px-2.5 py-1.5 text-xs text-white outline-none focus:border-[#5a189a]/60 disabled:opacity-60"
                         >
                           <option value="in_development">
-                            {projectStatusLabel.in_development}
+                            {t(projectStatusLabelKeys.in_development)}
                           </option>
                           <option value="finished">
-                            {projectStatusLabel.finished}
+                            {t(projectStatusLabelKeys.finished)}
                           </option>
                           <option value="maintenance">
-                            {projectStatusLabel.maintenance}
+                            {t(projectStatusLabelKeys.maintenance)}
                           </option>
                           <option value="planning">
-                            {projectStatusLabel.planning}
+                            {t(projectStatusLabelKeys.planning)}
                           </option>
                         </select>
                       </td>
@@ -542,18 +531,20 @@ export default function AdminProjects() {
                         {project.cover_img ? (
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              const coverImage = project.cover_img;
+                              if (!coverImage) return;
                               setCoverPreview({
-                                url: project.cover_img as string,
+                                url: coverImage,
                                 name: project.name,
-                              })
-                            }
+                              });
+                            }}
                             className="text-[#c4b5fd] hover:text-[#e9d5ff] underline-offset-4 hover:underline"
                           >
-                            Ver cover
+                            {t('verCover', 'Ver cover')}
                           </button>
                         ) : (
-                          "Sin cover"
+                          t('sinCover', 'Sin cover')
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -564,7 +555,7 @@ export default function AdminProjects() {
                           className="inline-flex items-center gap-1.5 rounded-md border border-red-400/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Eliminar
+                          {t('eliminar', 'Eliminar')}
                         </button>
                       </td>
                     </tr>
@@ -594,11 +585,11 @@ export default function AdminProjects() {
             >
               <div className="flex items-center justify-between border-b border-white/8 px-5 py-4">
                 <h2 className="text-lg font-semibold text-white">
-                  Nuevo proyecto
+                  {t('nuevoProyecto', 'Nuevo proyecto')}
                 </h2>
                 <button
                   type="button"
-                  aria-label="Cerrar modal"
+                  aria-label={t('cerrarModal', 'Cerrar modal')}
                   onClick={() => setIsModalOpen(false)}
                   className="rounded-lg p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
                 >
@@ -616,7 +607,7 @@ export default function AdminProjects() {
                       htmlFor="project-name"
                       className="text-sm text-white/80"
                     >
-                      Nombre del proyecto
+                      {t('nombreDelProyecto', 'Nombre del proyecto')}
                     </label>
                     <input
                       id="project-name"
@@ -624,7 +615,7 @@ export default function AdminProjects() {
                       value={name}
                       onChange={(event) => setName(event.target.value)}
                       className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
-                      placeholder="Ej: Ecommerce Dashboard"
+                      placeholder={t('ejEcommerceDashboard', 'Ej: Ecommerce Dashboard')}
                     />
                   </div>
 
@@ -633,7 +624,7 @@ export default function AdminProjects() {
                       htmlFor="project-company"
                       className="text-sm text-white/80"
                     >
-                      Empresa
+                      {t('empresa', 'Empresa')}
                     </label>
                     <input
                       id="project-company"
@@ -641,7 +632,7 @@ export default function AdminProjects() {
                       value={companyName}
                       onChange={(event) => setCompanyName(event.target.value)}
                       className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
-                      placeholder="Ej: Mi startup"
+                      placeholder={t('ejMiStartup', 'Ej: Mi startup')}
                     />
                   </div>
                 </div>
@@ -651,7 +642,7 @@ export default function AdminProjects() {
                     htmlFor="project-description"
                     className="text-sm text-white/80"
                   >
-                    Descripcion
+                    {t('descripcion', 'Descripcion')}
                   </label>
                   <textarea
                     id="project-description"
@@ -659,7 +650,7 @@ export default function AdminProjects() {
                     onChange={(event) => setDescription(event.target.value)}
                     rows={3}
                     className="w-full resize-none rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
-                    placeholder="Breve descripcion del proyecto"
+                    placeholder={t('breveDescripcionDelProyecto', 'Breve descripcion del proyecto')}
                   />
                 </div>
 
@@ -669,7 +660,7 @@ export default function AdminProjects() {
                       htmlFor="project-status"
                       className="text-sm text-white/80"
                     >
-                      Estado
+                      {t('estado', 'Estado')}
                     </label>
                     <select
                       id="project-status"
@@ -679,10 +670,10 @@ export default function AdminProjects() {
                       }
                       className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
                     >
-                      <option value="in_development">En desarrollo</option>
-                      <option value="finished">Finalizado</option>
-                      <option value="maintenance">Mantenimiento</option>
-                      <option value="planning">En planificación</option>
+                      <option value="in_development">{t('enDesarrollo', 'En desarrollo')}</option>
+                      <option value="finished">{t('finalizado', 'Finalizado')}</option>
+                      <option value="maintenance">{t('mantenimiento', 'Mantenimiento')}</option>
+                      <option value="planning">{t('enPlanificacion', 'En planificación')}</option>
                     </select>
                   </div>
 
@@ -691,7 +682,7 @@ export default function AdminProjects() {
                       htmlFor="project-launch-date"
                       className="text-sm text-white/80"
                     >
-                      Fecha estimada
+                      {t('fechaEstimada', 'Fecha estimada')}
                     </label>
                     <input
                       id="project-launch-date"
@@ -707,7 +698,7 @@ export default function AdminProjects() {
                       htmlFor="project-priority"
                       className="text-sm text-white/80"
                     >
-                      Prioridad
+                      {t('prioridad', 'Prioridad')}
                     </label>
                     <input
                       id="project-priority"
@@ -721,7 +712,7 @@ export default function AdminProjects() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-sm text-white/80">Links</label>
+                  <label className="text-sm text-white/80">{t('links', 'Links')}</label>
                   <div className="space-y-2 rounded-xl border border-white/12 bg-[#141414] p-3 text-sm text-white w-full">
                     {links.map((link, index) => (
                       <div
@@ -741,7 +732,7 @@ export default function AdminProjects() {
                               ),
                             );
                           }}
-                          placeholder="Etiqueta"
+                          placeholder={t('etiqueta', 'Etiqueta')}
                           className="min-w-0 rounded-lg border border-white/12 bg-[#0f0f11] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
                         />
                         <input
@@ -757,7 +748,7 @@ export default function AdminProjects() {
                               ),
                             );
                           }}
-                          placeholder="URL"
+                          placeholder={t('url', 'URL')}
                           className="min-w-0 rounded-lg border border-white/12 bg-[#0f0f11] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
                         />
                         <button
@@ -785,27 +776,27 @@ export default function AdminProjects() {
                       }
                       className="inline-flex items-center justify-center rounded-lg border border-white/15 bg-[#5a189a] px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-[#6f2dbd]"
                     >
-                      Añadir link
+                      {t('anadirLink', 'Añadir link')}
                     </button>
                   </div>
                 </div>
 
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium uppercase tracking-[0.12em] text-white/70">
-                    Tecnologías
+                    {t('tecnologias', 'Tecnologías')}
                   </label>
                   <div className="w-full rounded-xl border border-white/12 bg-[#141414] p-3 text-sm text-white">
                     {isTechnologiesLoading ? (
                       <p className="text-xs text-white/50">
-                        Cargando tecnologías...
+                        {t('cargandoTecnologias', 'Cargando tecnologías...')}
                       </p>
                     ) : isTechnologiesError ? (
                       <p className="text-xs text-red-300">
-                        Error cargando tecnologías: {String(technologiesError)}
+                        {t('errorCargandoTecnologias', 'Error cargando tecnologías:')} {String(technologiesError)}
                       </p>
                     ) : technologies.length === 0 ? (
                       <p className="text-xs text-white/50">
-                        No hay tecnologías registradas.
+                        {t('noHayTecnologiasRegistradas', 'No hay tecnologías registradas.')}
                       </p>
                     ) : (
                       <div className="max-h-32 overflow-y-auto pr-1">
@@ -840,11 +831,11 @@ export default function AdminProjects() {
                   </div>
                   {technologyIds.length > 0 ? (
                     <p className="text-[11px] text-[#c4b5fd]">
-                      {technologyIds.length} tecnología(s) seleccionada(s).
+                      {technologyIds.length} {t('tecnologiasSeleccionadas', 'tecnología(s) seleccionada(s).')}
                     </p>
                   ) : (
                     <p className="text-[11px] text-white/50">
-                      Selecciona las tecnologías usadas en este proyecto.
+                      {t('seleccionaLasTecnologiasUsadasEnEste', 'Selecciona las tecnologías usadas en este proyecto.')}
                     </p>
                   )}
                 </div>
@@ -854,7 +845,7 @@ export default function AdminProjects() {
                     htmlFor="project-cover-image"
                     className="text-sm text-white/80"
                   >
-                    Cover image
+                    {t('coverImage', 'Cover image')}
                   </label>
                   <input
                     id="project-cover-image"
@@ -867,9 +858,7 @@ export default function AdminProjects() {
                     className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white file:mr-3 file:rounded-md file:border-0 file:bg-[#5a189a]/70 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-[#6f2dbd]"
                   />
                   <p className="text-xs text-white/50">
-                    Se subira al bucket `{COVER_IMAGES_BUCKET}` en
-                    `utils/cover_image/ID_UNICO-nombre-archivo.ext` usando
-                    crypto random.
+                    {t('seSubiraAlBucketCoverImagesBucketEn', 'Se subira al bucket `{{COVER_IMAGES_BUCKET}}` en `utils/cover_image/ID_UNICO-nombre-archivo.ext` usando crypto random.', { COVER_IMAGES_BUCKET })}
                   </p>
                 </div>
 
@@ -878,7 +867,7 @@ export default function AdminProjects() {
                     htmlFor="project-images"
                     className="text-sm text-white/80"
                   >
-                    Imagenes del proyecto
+                    {t('imagenesDelProyecto', 'Imagenes del proyecto')}
                   </label>
                   <input
                     id="project-images"
@@ -892,15 +881,15 @@ export default function AdminProjects() {
                     className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white file:mr-3 file:rounded-md file:border-0 file:bg-[#5a189a]/70 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white hover:file:bg-[#6f2dbd]"
                   />
                   <p className="text-xs text-white/50">
-                    Estas imagenes se subiran al bucket del proyecto:{" "}
+                    {t('estasImagenesSeSubiranAlBucketDel', 'Estas imagenes se subiran al bucket del proyecto:')}{" "}
                     {name.trim()
                       ? `${sanitizeForBucketName(name)}_images`
-                      : "[nombre_sanitizado]_images"}
+                      : t('nombreSanitizadoImages', '[nombre_sanitizado]_images')}
                     .
                   </p>
                   {projectImages.length > 0 ? (
                     <p className="text-xs text-[#c4b5fd]">
-                      {projectImages.length} imagen(es) seleccionada(s).
+                      {projectImages.length} {t('imagenesSeleccionadas', 'imagen(es) seleccionada(s).')}
                     </p>
                   ) : null}
                 </div>
@@ -911,7 +900,7 @@ export default function AdminProjects() {
                     onClick={() => setIsModalOpen(false)}
                     className="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/75 transition-colors hover:bg-white/8"
                   >
-                    Cancelar
+                    {t('cancelar', 'Cancelar')}
                   </button>
                   <button
                     type="submit"
@@ -919,8 +908,8 @@ export default function AdminProjects() {
                     className="rounded-lg bg-[#5a189a] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#6f2dbd] disabled:opacity-50"
                   >
                     {createProjectMutation.isPending
-                      ? "Guardando..."
-                      : "Guardar proyecto"}
+                      ? t('guardando', 'Guardando...')
+                      : t('guardarProyecto', 'Guardar proyecto')}
                   </button>
                 </div>
               </form>
@@ -949,11 +938,11 @@ export default function AdminProjects() {
             >
               <div className="flex items-center justify-between border-b border-white/8 px-5 py-4">
                 <h2 className="text-lg font-semibold text-white">
-                  {coverPreview.name} - Cover
+                  {t('nameCover', '{{name}} - Cover', { name: coverPreview.name })}
                 </h2>
                 <button
                   type="button"
-                  aria-label="Cerrar preview"
+                  aria-label={t('cerrarPreview', 'Cerrar preview')}
                   onClick={() => setCoverPreview(null)}
                   className="rounded-lg p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
                 >
@@ -963,7 +952,7 @@ export default function AdminProjects() {
               <div className="bg-[#090909] p-3">
                 <img
                   src={coverPreview.url}
-                  alt={`Cover de ${coverPreview.name}`}
+                  alt={t('coverDeName', 'Cover de {{name}}', { name: coverPreview.name })}
                   className="max-h-[75vh] w-full rounded-lg object-contain"
                 />
               </div>
@@ -990,23 +979,25 @@ export default function AdminProjects() {
             >
               <div className="border-b border-red-400/20 px-5 py-4">
                 <h2 className="text-lg font-semibold text-white">
-                  Eliminar proyecto
+                  {t('eliminarProyecto', 'Eliminar proyecto')}
                 </h2>
               </div>
 
               <div className="space-y-2 px-5 py-4 text-sm text-white/75">
                 <p>
-                  Esta accion eliminara el proyecto{" "}
-                  <span className="font-semibold text-white">
-                    {projectToDelete.name}
-                  </span>{" "}
-                  y su bucket{" "}
-                  <span className="font-semibold text-white">
-                    {projectToDelete.bucket_folder || "-"}
-                  </span>{" "}
-                  (incluyendo cover e imagenes).
+                  <Trans
+                    i18nKey="confirmDeleteProject"
+                    values={{
+                      projectName: projectToDelete.name,
+                      bucketName: projectToDelete.bucket_folder || "-",
+                    }}
+                    components={{
+                      project: <span className="font-semibold text-white" />,
+                      bucket: <span className="font-semibold text-white" />,
+                    }}
+                  />
                 </p>
-                <p className="text-white/50">Confirma si deseas continuar.</p>
+                <p className="text-white/50">{t('confirmaSiDeseasContinuar', 'Confirma si deseas continuar.')}</p>
               </div>
 
               <div className="flex justify-end gap-2 border-t border-white/8 px-5 py-4">
@@ -1016,7 +1007,7 @@ export default function AdminProjects() {
                   disabled={deleteProjectMutation.isPending}
                   className="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/75 transition-colors hover:bg-white/8 disabled:opacity-60"
                 >
-                  Cancelar
+                  {t('cancelar', 'Cancelar')}
                 </button>
                 <button
                   type="button"
@@ -1031,8 +1022,8 @@ export default function AdminProjects() {
                   className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600 disabled:opacity-60"
                 >
                   {deleteProjectMutation.isPending
-                    ? "Eliminando..."
-                    : "Eliminar"}
+                    ? t('eliminando', 'Eliminando...')
+                    : t('eliminar', 'Eliminar')}
                 </button>
               </div>
             </motion.div>

@@ -6,6 +6,7 @@ import { Toaster } from "sonner";
 import { AuthQuerySync } from "./components/AuthQuerySync";
 import "./global.css";
 import { router } from "./router";
+import './i18n'
 
 const queryClient = new QueryClient({
   defaultOptions: {

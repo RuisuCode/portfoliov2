@@ -5,18 +5,12 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { toast } from "sonner";
 import { supabase } from "../../utils/supabase";
-
-type TechnologyLevel = "low" | "mid" | "high" | "very_high";
-type CategoryType = "cloud" | "database" | "frontend" | "languages" | "frameworks" | "devops/ci-cd";
-
-type Technology = {
-  id: number;
-  name: string;
-  icon_url: string | null;
-  level: TechnologyLevel;
-  experience_start_date: string;
-  category: CategoryType;
-};
+import { useTranslation } from 'react-i18next'
+import type {
+  CategoryType,
+  Technology,
+  TechnologyLevel,
+} from "../types/project";
 
 type NewTechnologyInput = {
   name: string;
@@ -28,25 +22,27 @@ type NewTechnologyInput = {
 
 const TECHNOLOGIES_QUERY_KEY = ["admin", "technologies"];
 
-const levelLabels: Record<TechnologyLevel, string> = {
-  low: "Bajo",
-  mid: "Medio",
-  high: "Alto",
-  very_high: "Muy alto",
+const levelLabelKeys: Record<TechnologyLevel, string> = {
+  low: "bajo",
+  mid: "medio",
+  high: "alto",
+  very_high: "muyAlto",
 };
 
-const categoryLabels: Record<CategoryType, string> = {
-  cloud: "Cloud",
-  database: "Database",
-  frontend: "Frontend",
-  languages: "Languages",
-  frameworks: "Frameworks",
-  "devops/ci-cd": "DevOps/CI/CD",
+const categoryLabelKeys: Record<CategoryType, string> = {
+  cloud: "cloud",
+  database: "database",
+  frontend: "frontend",
+  languages: "languages",
+  frameworks: "frameworks",
+  stack: "businessSuites",
+  "devops/ci-cd": "devopsCicd",
 };
 
 async function fetchTechnologies() {
   const { data, error } = await supabase
     .from("technologies")
+    // i18next-instrument-ignore-next-line
     .select("id, name, icon_url, level, experience_start_date, category")
     .order("name", { ascending: true });
 
@@ -72,6 +68,7 @@ async function deleteTechnology(technologyId: number) {
 }
 
 export default function AdminHabilities() {
+  const { t } = useTranslation()
   const queryClient = useQueryClient();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [technologyToDelete, setTechnologyToDelete] = useState<Technology | null>(null);
@@ -95,7 +92,7 @@ export default function AdminHabilities() {
     mutationFn: createTechnology,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: TECHNOLOGIES_QUERY_KEY });
-      toast.success("Tecnologia agregada correctamente");
+      toast.success(t('tecnologiaAgregadaCorrectamente', 'Tecnologia agregada correctamente'));
       setIsModalOpen(false);
       setName("");
       setIconUrl("");
@@ -104,7 +101,7 @@ export default function AdminHabilities() {
       setCategory("frontend");
     },
     onError: (err: Error) => {
-      toast.error(err.message || "No se pudo crear la tecnologia");
+      toast.error(err.message || t('noSePudoCrearLaTecnologia', 'No se pudo crear la tecnologia'));
     },
   });
 
@@ -112,11 +109,11 @@ export default function AdminHabilities() {
     mutationFn: deleteTechnology,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: TECHNOLOGIES_QUERY_KEY });
-      toast.success("Tecnologia eliminada correctamente");
+      toast.success(t('tecnologiaEliminadaCorrectamente', 'Tecnologia eliminada correctamente'));
       setTechnologyToDelete(null);
     },
     onError: (err: Error) => {
-      toast.error(err.message || "No se pudo eliminar la tecnologia");
+      toast.error(err.message || t('noSePudoEliminarLaTecnologia', 'No se pudo eliminar la tecnologia'));
     },
   });
 
@@ -124,7 +121,7 @@ export default function AdminHabilities() {
     event.preventDefault();
 
     if (!name.trim() || !experienceStartDate) {
-      toast.error("Nombre y fecha de inicio son requeridos");
+      toast.error(t('nombreYFechaDeInicioSonRequeridos', 'Nombre y fecha de inicio son requeridos'));
       return;
     }
 
@@ -150,9 +147,9 @@ export default function AdminHabilities() {
             <Sparkles className="h-6 w-6" strokeWidth={1.75} />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-white">Habilities</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-white">{t('habilities', 'Habilities')}</h1>
             <p className="text-sm text-white/50">
-              Gestiona las habilidades que aparecen en tu portfolio.
+              {t('gestionaLasHabilidadesQueAparecenEnTu', 'Gestiona las habilidades que aparecen en tu portfolio.')}
             </p>
           </div>
         </div>
@@ -166,19 +163,19 @@ export default function AdminHabilities() {
           transition={{ type: "spring", stiffness: 600, damping: 35 }}
         >
           <Plus className="h-4 w-4" />
-          Agregar tecnologia
+          {t('agregarTecnologia', 'Agregar tecnologia')}
         </motion.button>
       </div>
 
       {isLoading ? (
         <div className="rounded-xl border border-white/8 bg-[#141414]/80 p-10 text-center text-sm text-white/60">
-          Cargando tecnologias...
+          {t('cargandoTecnologias2', 'Cargando tecnologias...')}
         </div>
       ) : null}
 
       {isError ? (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-300">
-          Ocurrio un error al cargar tecnologias: {(error as Error)?.message}
+          {t('ocurrioUnErrorAlCargarTecnologias', 'Ocurrio un error al cargar tecnologias:')} {(error as Error)?.message}
         </div>
       ) : null}
 
@@ -186,27 +183,35 @@ export default function AdminHabilities() {
         <div className="overflow-hidden rounded-xl border border-white/8 bg-[#141414]/80">
           {technologies.length === 0 ? (
             <div className="p-10 text-center text-sm text-white/45">
-              Aun no hay tecnologias registradas.
+              {t('aunNoHayTecnologiasRegistradas', 'Aun no hay tecnologias registradas.')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="min-w-full text-left text-sm">
                 <thead className="border-b border-white/8 bg-white/5 text-xs uppercase tracking-wide text-white/55">
                   <tr>
-                    <th className="px-4 py-3">Nombre</th>
-                    <th className="px-4 py-3">Categoria</th>
-                    <th className="px-4 py-3">Nivel</th>
-                    <th className="px-4 py-3">Experiencia desde</th>
-                    <th className="px-4 py-3">Icono</th>
-                    <th className="px-4 py-3 text-right">Acciones</th>
+                    <th className="px-4 py-3">{t('nombre', 'Nombre')}</th>
+                    <th className="px-4 py-3">{t('categoria', 'Categoria')}</th>
+                    <th className="px-4 py-3">{t('nivel', 'Nivel')}</th>
+                    <th className="px-4 py-3">{t('experienciaDesde', 'Experiencia desde')}</th>
+                    <th className="px-4 py-3">{t('icono', 'Icono')}</th>
+                    <th className="px-4 py-3 text-right">{t('acciones', 'Acciones')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {technologies.map((technology) => (
                     <tr key={technology.id} className="border-b border-white/6 text-white/85">
                       <td className="px-4 py-3 font-medium">{technology.name}</td>
-                      <td className="px-4 py-3 text-white/65">{categoryLabels[technology.category]}</td>
-                      <td className="px-4 py-3 text-white/65">{levelLabels[technology.level]}</td>
+                      <td className="px-4 py-3 text-white/65">
+                        {technology.category
+                          ? t(categoryLabelKeys[technology.category])
+                          : t('sinCategoria', 'Sin categoría')}
+                      </td>
+                      <td className="px-4 py-3 text-white/65">
+                        {technology.level
+                          ? t(levelLabelKeys[technology.level])
+                          : t('noDefinida', 'No definida')}
+                      </td>
                       <td className="px-4 py-3 text-white/65">{technology.experience_start_date}</td>
                       <td className="px-4 py-3 text-white/65">
                         {technology.icon_url ? (
@@ -216,10 +221,10 @@ export default function AdminHabilities() {
                             rel="noreferrer"
                             className="text-[#c4b5fd] hover:text-[#e9d5ff] underline-offset-4 hover:underline"
                           >
-                            Ver icono
+                            {t('verIcono', 'Ver icono')}
                           </a>
                         ) : (
-                          "Sin icono"
+                          t('sinIcono', 'Sin icono')
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -230,7 +235,7 @@ export default function AdminHabilities() {
                           className="inline-flex items-center gap-1.5 rounded-md border border-red-400/30 bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-300 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Eliminar
+                          {t('eliminar', 'Eliminar')}
                         </button>
                       </td>
                     </tr>
@@ -259,10 +264,10 @@ export default function AdminHabilities() {
               transition={{ type: "spring", stiffness: 460, damping: 34 }}
             >
             <div className="flex items-center justify-between border-b border-white/8 px-5 py-4">
-              <h2 className="text-lg font-semibold text-white">Nueva tecnologia</h2>
+              <h2 className="text-lg font-semibold text-white">{t('nuevaTecnologia', 'Nueva tecnologia')}</h2>
               <button
                 type="button"
-                aria-label="Cerrar modal"
+                aria-label={t('cerrarModal', 'Cerrar modal')}
                 onClick={() => setIsModalOpen(false)}
                 className="rounded-lg p-1.5 text-white/60 transition-colors hover:bg-white/10 hover:text-white"
               >
@@ -273,7 +278,7 @@ export default function AdminHabilities() {
             <form onSubmit={handleCreateTechnology} className="space-y-4 px-5 py-5">
               <div className="space-y-1.5">
                 <label htmlFor="technology-name" className="text-sm text-white/80">
-                  Nombre
+                  {t('nombre', 'Nombre')}
                 </label>
                 <input
                   id="technology-name"
@@ -281,13 +286,13 @@ export default function AdminHabilities() {
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
-                  placeholder="Ej: React"
+                  placeholder={t('ejReact', 'Ej: React')}
                 />
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="technology-icon" className="text-sm text-white/80">
-                  URL del icono (opcional)
+                  {t('urlDelIconoOpcional', 'URL del icono (opcional)')}
                 </label>
                 <input
                   id="technology-icon"
@@ -302,7 +307,7 @@ export default function AdminHabilities() {
               <div className="grid gap-4 md:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor="technology-level" className="text-sm text-white/80">
-                    Nivel
+                    {t('nivel', 'Nivel')}
                   </label>
                   <select
                     id="technology-level"
@@ -310,16 +315,16 @@ export default function AdminHabilities() {
                     onChange={(event) => setLevel(event.target.value as TechnologyLevel)}
                     className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
                   >
-                    <option value="low">Bajo</option>
-                    <option value="mid">Medio</option>
-                    <option value="high">Alto</option>
-                    <option value="very_high">Muy alto</option>
+                    <option value="low">{t('bajo', 'Bajo')}</option>
+                    <option value="mid">{t('medio', 'Medio')}</option>
+                    <option value="high">{t('alto', 'Alto')}</option>
+                    <option value="very_high">{t('muyAlto', 'Muy alto')}</option>
                   </select>
                 </div>
 
                 <div className="space-y-1.5">
                   <label htmlFor="technology-category" className="text-sm text-white/80">
-                    Categoria
+                    {t('categoria', 'Categoria')}
                   </label>
                   <select
                     id="technology-category"
@@ -327,19 +332,20 @@ export default function AdminHabilities() {
                     onChange={(event) => setCategory(event.target.value as CategoryType)}
                     className="w-full rounded-lg border border-white/12 bg-[#141414] px-3 py-2 text-sm text-white outline-none focus:border-[#5a189a]/60"
                   >
-                    <option value="cloud">Cloud</option>
-                    <option value="database">Database</option>
-                    <option value="frontend">Frontend</option>
-                    <option value="languages">Languages</option>
-                    <option value="frameworks">Frameworks</option>
-                    <option value="devops">DevOps</option>
+                    <option value="cloud">{t('cloud', 'Cloud')}</option>
+                    <option value="database">{t('database', 'Database')}</option>
+                    <option value="frontend">{t('frontend', 'Frontend')}</option>
+                    <option value="languages">{t('languages', 'Languages')}</option>
+                    <option value="frameworks">{t('frameworks', 'Frameworks')}</option>
+                    <option value="devops/ci-cd">{t('devopsCicd', 'DevOps / CI-CD')}</option>
+                    <option value="stack">{t('businessSuites', 'Suites empresariales')}</option>
                   </select>
                 </div>
               </div>
 
               <div className="space-y-1.5">
                 <label htmlFor="technology-start-date" className="text-sm text-white/80">
-                  Fecha de inicio de experiencia
+                  {t('fechaDeInicioDeExperiencia', 'Fecha de inicio de experiencia')}
                 </label>
                 <input
                   id="technology-start-date"
@@ -356,14 +362,14 @@ export default function AdminHabilities() {
                   onClick={() => setIsModalOpen(false)}
                   className="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/75 transition-colors hover:bg-white/8"
                 >
-                  Cancelar
+                  {t('cancelar', 'Cancelar')}
                 </button>
                 <button
                   type="submit"
                   disabled={createTechnologyMutation.isPending}
                   className="rounded-lg bg-[#5a189a] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#6f2dbd] disabled:opacity-50"
                 >
-                  {createTechnologyMutation.isPending ? "Guardando..." : "Guardar tecnologia"}
+                  {createTechnologyMutation.isPending ? t('guardando', 'Guardando...') : t('guardarTecnologia', 'Guardar tecnologia')}
                 </button>
               </div>
             </form>
@@ -389,15 +395,15 @@ export default function AdminHabilities() {
               transition={{ type: "spring", stiffness: 460, damping: 34 }}
             >
               <div className="border-b border-red-400/20 px-5 py-4">
-                <h2 className="text-lg font-semibold text-white">Eliminar tecnologia</h2>
+                <h2 className="text-lg font-semibold text-white">{t('eliminarTecnologia', 'Eliminar tecnologia')}</h2>
               </div>
 
               <div className="space-y-2 px-5 py-4 text-sm text-white/75">
                 <p>
-                  Esta accion no se puede deshacer. Vas a eliminar la tecnologia{" "}
+                  {t('estaAccionNoSePuedeDeshacerVasAEliminar', 'Esta accion no se puede deshacer. Vas a eliminar la tecnologia')}{" "}
                   <span className="font-semibold text-white">{technologyToDelete.name}</span>.
                 </p>
-                <p className="text-white/50">Confirma si deseas continuar.</p>
+                <p className="text-white/50">{t('confirmaSiDeseasContinuar', 'Confirma si deseas continuar.')}</p>
               </div>
 
               <div className="flex justify-end gap-2 border-t border-white/8 px-5 py-4">
@@ -407,7 +413,7 @@ export default function AdminHabilities() {
                   disabled={deleteTechnologyMutation.isPending}
                   className="rounded-lg border border-white/15 px-4 py-2 text-sm text-white/75 transition-colors hover:bg-white/8 disabled:opacity-60"
                 >
-                  Cancelar
+                  {t('cancelar', 'Cancelar')}
                 </button>
                 <button
                   type="button"
@@ -415,7 +421,7 @@ export default function AdminHabilities() {
                   disabled={deleteTechnologyMutation.isPending}
                   className="rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600 disabled:opacity-60"
                 >
-                  {deleteTechnologyMutation.isPending ? "Eliminando..." : "Eliminar"}
+                  {deleteTechnologyMutation.isPending ? t('eliminando', 'Eliminando...') : t('eliminar', 'Eliminar')}
                 </button>
               </div>
             </motion.div>
